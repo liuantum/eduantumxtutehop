@@ -24,11 +24,13 @@ const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
 
+// Flutter's CanvasKit renderer compiles local WebAssembly modules.
 app.use(helmet({
   contentSecurityPolicy: {
     useDefaults: true,
     directives: {
-      'script-src': ["'self'", 'https://checkout.razorpay.com'],
+      'script-src': ["'self'", 'https://checkout.razorpay.com', (_req) => _req.path.startsWith('/tutehop/') ? "'wasm-unsafe-eval'" : ''],
+      'worker-src': ["'self'", 'blob:'],
       'frame-src': ["'self'", 'https://api.razorpay.com', 'https://checkout.razorpay.com'],
       'media-src': ["'self'", 'blob:'],
       'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
@@ -73,6 +75,9 @@ if (process.env.DATABASE_URL) {
 } else app.use('/uploads', express.static(PUBLIC_DIR, { maxAge: '7d', index: false, dotfiles: 'deny',
   setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff') }));
 app.use('/vendor/leaflet', express.static(path.join(__dirname, '..', 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
+for (const role of ['parent', 'tutor']) app.get('/' + role + '/', (_req, res) => res.redirect('/tutehop/?portal=' + role));
+for (const role of ['admin', 'staff', 'accounts']) app.get('/' + role + '/', (_req, res) => res.redirect('/portal.html?product=tutehop&portal=' + role));
+app.use('/tutehop', express.static(path.join(__dirname, '..', 'flutter_app', 'build', 'web')));
 app.use(express.static(path.join(__dirname, '..', 'eduantum-web'), { index: 'index.html', dotfiles: 'deny' }));
 require('./portals').mount(app);
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: lib.IS_PROD ? '1h' : 0 }));
