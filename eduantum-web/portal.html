@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eduantum Team Portal</title>
+  <link rel="icon" href="./assets/logo.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body class="portal-body">
+  <main class="login-shell" id="portal-app">
+    <a class="brand" href="./index.html">
+      <span class="brand-mark">E</span>
+      <span>Eduantum</span>
+    </a>
+    <h1 id="portal-title">Team Portal</h1>
+    <p class="muted" id="portal-sub">Sign in with your assigned Eduantum credentials.</p>
+
+    <div id="portal-content">
+      <form id="login-form">
+        <div class="field">
+          <label for="product">Product</label>
+          <select id="product" name="product"></select>
+        </div>
+        <div class="field">
+          <label for="role">Portal</label>
+          <select id="role" name="role">
+            <option value="admin">Admin</option>
+            <option value="staff">Staff &amp; Helpline</option>
+            <option value="accounts">Accounts &amp; Payouts</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="login">Email or phone</label>
+          <input id="login" name="login" type="text" required placeholder="admin@eduantum.local">
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" required>
+        </div>
+        <div class="field" id="mfa-wrap" style="display:none">
+          <label for="mfa">6-digit email verification code</label>
+          <input id="mfa" name="mfa" type="text" inputmode="numeric" maxlength="6" placeholder="123456">
+        </div>
+        <div style="margin-top:18px">
+          <button type="submit" class="btn btn-primary" style="width:100%" id="submit-btn">Sign in</button>
+        </div>
+        <div id="msg"></div>
+      </form>
+    </div>
+  </main>
+
+  <script type="module">
+    import { PRODUCTS, SITE } from './products.js';
+
+    const params = new URLSearchParams(location.search);
+    // Subdomain detection: admin.tutehop.in -> portal=admin, staff.tutehop.in -> portal=staff
+    const hostParts = location.hostname.split('.');
+    const detectedRole = ['admin', 'staff', 'accounts'].includes(hostParts[0]) ? hostParts[0] : null;
+    const productSelect = document.getElementById('product');
+    const roleSelect = document.getElementById('role');
+    const titleEl = document.getElementById('portal-title');
+    const subEl = document.getElementById('portal-sub');
+    const msgEl = document.getElementById('msg');
+    const mfaWrap = document.getElementById('mfa-wrap');
+    const mfaInput = document.getElementById('mfa');
+    const submitBtn = document.getElementById('submit-btn');
+
+    PRODUCTS.forEach((p) => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      productSelect.appendChild(opt);
+    });
+    if (params.get('product')) productSelect.value = params.get('product');
+    if (params.get('portal') || detectedRole) roleSelect.value = params.get('portal') || detectedRole;
+
+    let mfaToken = null;
+    const currentProduct = () => PRODUCTS.find((p) => p.id === productSelect.value) || PRODUCTS[0];
+    const updateHeading = () => {
+      const p = currentProduct();
+      const role = roleSelect.value;
+      const roleTitle = role[0].toUpperCase() + role.slice(1);
+      titleEl.textContent = `${p.name} ${roleTitle} Portal`;
+      subEl.textContent = `Subdomain: ${role}.${p.id}.in · API: ${p.apiBase || SITE.defaultApiBase}`;
+    };
+    updateHeading();
+    productSelect.addEventListener('change', updateHeading);
+    roleSelect.addEventListener('change', updateHeading);
+
+    const showMsg = (text, ok = false) => {
+      msgEl.className = 'notice ' + (ok ? 'ok' : 'err');
+      msgEl.textContent = text;
+    };
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const p = currentProduct();
+      const apiBase = (p.apiBase || SITE.defaultApiBase).replace(/\/+$/, '');
+      const role = roleSelect.value;
+      submitBtn.disabled = true;
+      msgEl.className = '';
+      msgEl.textContent = '';
+
+      try {
+        const headers = {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'tutehop',
+          'X-Tutehop-App': role,
+        };
+        const endpoint = mfaToken ? '/api/auth/mfa' : '/api/auth/login';
+        const body = mfaToken
+          ? { token: mfaToken, code: mfaInput.value.trim() }
+          : { login: document.getElementById('login').value.trim(), password: document.getElementById('password').value };
+
+        const res = await fetch(apiBase + endpoint, { method: 'POST', headers, credentials: 'include', body: JSON.stringify(body) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Sign-in failed');
+
+        if (data.mfa_required) {
+          mfaToken = data.mfa_token;
+          mfaWrap.style.display = 'block';
+          submitBtn.textContent = 'Verify code & sign in';
+          showMsg(data.dev_code ? `Enter verification code (Dev code: ${data.dev_code})` : 'A 6-digit code was sent to your email.', true);
+          return;
+        }
+
+        const statsRes = await fetch(apiBase + '/api/admin/stats', { headers, credentials: 'include' });
+        const stats = statsRes.ok ? await statsRes.json() : {};
+        const entries = Object.entries(stats).filter(([, v]) => typeof v === 'number').slice(0, 6);
+        document.getElementById('portal-content').innerHTML = `
+          <div class="notice ok">Signed in as <strong>${data.user?.name || data.user?.email}</strong> (${data.user?.role})</div>
+          <div class="stats-grid">
+            ${entries.map(([k, v]) => `<div class="stat-box"><strong>${v}</strong><span>${k.replace(/_/g, ' ')}</span></div>`).join('')}
+          </div>
+          <div style="margin-top:18px;display:flex;gap:10px">
+            <a class="btn btn-ghost" href="./index.html" style="flex:1">Eduantum Home</a>
+            <button class="btn btn-primary" id="logout-btn" style="flex:1">Log out</button>
+          </div>
+        `;
+        document.getElementById('logout-btn').onclick = async () => {
+          await fetch(apiBase + '/api/auth/logout', { method: 'POST', headers, credentials: 'include' }).catch(() => {});
+          location.reload();
+        };
+      } catch (err) {
+        showMsg(err.message);
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

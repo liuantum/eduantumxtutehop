@@ -1,0 +1,10 @@
+{
+  "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "(?<role>admin|staff|accounts)\\..+" }],
+      "destination": "/portal.html?portal=:role"
+    }
+  ]
+}
