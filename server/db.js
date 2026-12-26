@@ -1,5 +1,7 @@
 'use strict';
-// SQLite database (built into Node 22.13+). For production at scale, swap for PostgreSQL + PostGIS.
+const postgres = Boolean(process.env.DATABASE_URL);
+if (process.env.RENDER === 'true' && !postgres) throw Error('Render requires DATABASE_URL for persistent storage');
+if (postgres && !process.env.SETTINGS_KEY) throw Error('PostgreSQL requires a persistent SETTINGS_KEY');
 const { DatabaseSync } = require('node:sqlite');
 const path = require('path');
 const fs = require('fs');
@@ -10,8 +12,9 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 const legacy = path.join(DATA_DIR, 'edvitta.db');
 const current = path.join(DATA_DIR, 'tutehop.db');
 if (fs.existsSync(legacy) && fs.existsSync(current)) throw Error('Multiple databases in DATA_DIR. Select one before starting.');
-const db = new DatabaseSync(fs.existsSync(legacy) ? legacy : current);
+const db = postgres ? require('./postgres').open() : new DatabaseSync(fs.existsSync(legacy) ? legacy : current);
 
+if (!postgres) {
 db.exec(`
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -475,11 +478,13 @@ CREATE TABLE IF NOT EXISTS email_log (
 );
 `);
 
+}
+
 // A persistent secret for this installation (used when JWT_SECRET / SETTINGS_KEY env vars are not set),
 // so logins survive restarts and stored API passwords can be decrypted.
 const SECRET_FILE = path.join(DATA_DIR, '.secret');
-if (!fs.existsSync(SECRET_FILE)) fs.writeFileSync(SECRET_FILE, require('crypto').randomBytes(48).toString('hex'), { mode: 0o600 });
-const LOCAL_SECRET = fs.readFileSync(SECRET_FILE, 'utf8').trim();
+if (!postgres && !fs.existsSync(SECRET_FILE)) fs.writeFileSync(SECRET_FILE, require('crypto').randomBytes(48).toString('hex'), { mode: 0o600 });
+const LOCAL_SECRET = postgres ? require('crypto').createHmac('sha256', process.env.SETTINGS_KEY).update('tutehop-otp').digest('hex') : fs.readFileSync(SECRET_FILE, 'utf8').trim();
 
 // Transaction helper: runs fn atomically.
 function tx(fn) {
@@ -496,6 +501,7 @@ function tx(fn) {
 
 // SQLite cannot extend a CHECK constraint in place. Preserve user IDs, indexes
 // and dependent records, and roll back the entire upgrade on a broken reference.
+if (!postgres) {
 const schema = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get().sql;
 if (!schema.includes("'accounts'")) {
   const expanded = schema.replace("'admin','staff')", "'admin','staff','accounts')");
@@ -510,6 +516,8 @@ if (!schema.includes("'accounts'")) {
       if (db.prepare('PRAGMA foreign_key_check').get()) throw Error('Invalid references during user migration');
     });
   } finally { db.exec('PRAGMA foreign_keys = ON'); }
+}
+
 }
 
 const q = {

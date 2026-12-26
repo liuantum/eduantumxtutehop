@@ -8,6 +8,10 @@ const cookieParser = require('cookie-parser');
 const { Server } = require('socket.io');
 const cookie = require('cookie');
 
+if (process.env.RENDER && (!process.env.REDIS_URL || !process.env.ADMIN_PASSWORD || process.env.SEED_DEMO === '1')) {
+  throw Error('Render requires Redis, an admin password and demo seeding disabled');
+}
+const cache = require('./cache');
 const lib = require('./lib');
 const { q } = require('./db');
 const { seedBase, seedDemo } = require('./seed');
@@ -41,8 +45,15 @@ app.use((_req, res, next) => { res.set('Permissions-Policy', 'geolocation=(self)
 app.use('/api/payments/razorpay/webhook', express.raw({ type: '*/*', limit: '200kb' }));
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
+app.get('/healthz', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    if (!cache.ready() || !q.get('SELECT 1 AS ok').ok) return res.sendStatus(503);
+    res.json({ status: 'ok' });
+  } catch { res.sendStatus(503); }
+});
 app.use(lib.loadUser);
-app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false }));
+app.use('/api', rateLimit({ ...cache.store('api'), windowMs: 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false }));
 app.use('/api', (req, res, next) => (req.path === '/payments/razorpay/webhook' ? next() : lib.csrfGuard(req, res, next)));
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
@@ -57,9 +68,12 @@ app.use('/api', require('./routes/ops').router);
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api', (_req, _res, next) => next(lib.notFound('Unknown API route')));
 
-app.use('/uploads', express.static(PUBLIC_DIR, { maxAge: '7d', index: false, dotfiles: 'deny',
+if (process.env.DATABASE_URL) {
+  app.get('/uploads/:name', (req, res) => require('./uploads').sendStored(res, req.params.name, 'public'));
+} else app.use('/uploads', express.static(PUBLIC_DIR, { maxAge: '7d', index: false, dotfiles: 'deny',
   setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff') }));
 app.use('/vendor/leaflet', express.static(path.join(__dirname, '..', 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
+app.use(express.static(path.join(__dirname, '..', 'eduantum-web'), { index: 'index.html', dotfiles: 'deny' }));
 require('./portals').mount(app);
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: lib.IS_PROD ? '1h' : 0 }));
 

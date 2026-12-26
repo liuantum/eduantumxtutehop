@@ -5,7 +5,7 @@ const multer = require('multer');
 const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
-const { DATA_DIR } = require('./db');
+const { DATA_DIR, q } = require('./db');
 const { bad } = require('./lib');
 
 const PRIVATE_DIR = path.join(DATA_DIR, 'private');
@@ -35,7 +35,9 @@ function saveFile(file, { visibility = 'private', imagesOnly = false } = {}) {
   if (imagesOnly && t.mime === 'application/pdf') throw bad('Please upload an image (JPG, PNG or WEBP)');
   const name = crypto.randomBytes(16).toString('hex') + t.ext;
   const dir = visibility === 'public' ? PUBLIC_DIR : PRIVATE_DIR;
-  fs.writeFileSync(path.join(dir, name), file.buffer, { mode: 0o600 });
+  if (process.env.DATABASE_URL) {
+    q.run('INSERT INTO tutehop_uploads(name,visibility,mime,contents) VALUES (?,?,?,?)', name, visibility, t.mime, file.buffer);
+  } else fs.writeFileSync(path.join(dir, name), file.buffer, { mode: 0o600 });
   return { stored_name: name, mime: t.mime, original_name: String(file.originalname || '').slice(0, 120) };
 }
 
@@ -44,7 +46,14 @@ function sendPrivate(res, storedName, mime) {
   res.set('Content-Type', mime);
   res.set('Cache-Control', 'no-store');
   res.set('Content-Disposition', 'inline');
+  if (process.env.DATABASE_URL) return sendStored(res, storedName, 'private');
   res.sendFile(path.join(PRIVATE_DIR, storedName));
 }
 
-module.exports = { upload, saveFile, sendPrivate, PUBLIC_DIR };
+function sendStored(res, name, visibility) {
+  const file = q.get('SELECT mime, contents FROM tutehop_uploads WHERE name=? AND visibility=?', name, visibility);
+  if (!file) return res.sendStatus(404);
+  res.type(file.mime).send(Buffer.from(file.contents));
+}
+
+module.exports = { sendStored, upload, saveFile, sendPrivate, PUBLIC_DIR };

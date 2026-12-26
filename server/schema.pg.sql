@@ -519,3 +519,11 @@ CREATE INDEX IF NOT EXISTS idx_tutor_profiles_location ON tutor_profiles USING G
 CREATE INDEX IF NOT EXISTS idx_tutor_locations_location ON tutor_locations USING GIST (location);
 CREATE INDEX IF NOT EXISTS idx_bookings_location ON bookings USING GIST (location);
 CREATE INDEX IF NOT EXISTS idx_community_groups_location ON community_groups USING GIST (location);
+
+CREATE TABLE IF NOT EXISTS tutehop_uploads (
+  name TEXT PRIMARY KEY,
+  visibility TEXT NOT NULL CHECK (visibility IN ('public','private')),
+  mime TEXT NOT NULL,
+  contents BYTEA NOT NULL CHECK (octet_length(contents) <= 5242880),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
