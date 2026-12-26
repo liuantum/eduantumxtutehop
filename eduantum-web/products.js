@@ -48,8 +48,8 @@ export const PRODUCTS = [
       { value: '100%', label: 'KYC verified' },
     ],
     apps: [
-      { label: 'Parent App', sub: 'Find & book tutors · Android', href: '#', icon: './assets/parent-192.png' },
-      { label: 'Tutor App', sub: 'Teach & earn · Android', href: '#', icon: './assets/tutor-192.png' },
+      { label: 'Parent App', sub: 'Find & book tutors · Web', href: '/parent/', icon: './assets/parent-192.png' },
+      { label: 'Tutor App', sub: 'Teach & earn · Web', href: '/tutor/', icon: './assets/tutor-192.png' },
     ],
     portals: [
       { role: 'admin', label: 'Admin Console', desc: 'Users, settings, wallet adjustments & payouts', subdomain: 'admin.tutehop.in', href: './portal.html?product=tutehop&portal=admin' },

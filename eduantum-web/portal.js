@@ -37,7 +37,7 @@ const updateHeading = () => {
   } else {
     const p = getAuthProduct();
     titleEl.textContent = `${p.name} ${rTitle} Console`;
-    subEl.textContent = `${role}.${p.id}.in · Email 2-step verification enabled`;
+    subEl.textContent = `Sign in with your ${p.name} team credentials.`;
   }
 };
 updateHeading();
