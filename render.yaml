@@ -6,7 +6,7 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm ci && npm install --prefix server/cache --omit=dev --ignore-scripts
+    buildCommand: npm ci && npm install --prefix server/cache --omit=dev --ignore-scripts && mkdir -p flutter_app/build/web && tar -xzf tutehop-web.tar.gz -C flutter_app/build/web
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
