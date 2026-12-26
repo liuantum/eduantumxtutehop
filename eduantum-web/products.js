@@ -12,7 +12,7 @@ export const SITE = {
   tagline: 'Learning apps kids love, parents trust.',
   domain: 'eduantum.in',
   supportEmail: 'hello@eduantum.in',
-  defaultApiBase: 'http://localhost:3000',
+  defaultApiBase: window.location.origin,
 };
 
 export const LEARNING_PILLS = [
@@ -41,7 +41,7 @@ export const PRODUCTS = [
     accent: '#2B4EFF',
     accentSoft: '#EEF2FF',
     website: 'https://tutehop.in',
-    apiBase: 'https://tutehop-api.onrender.com',
+    apiBase: window.location.origin,
     stats: [
       { value: '3 km', label: 'Home radius' },
       { value: '4-digit', label: 'OTP start code' },
