@@ -66,7 +66,7 @@ function payoutReport(weekStart, tutorId = null) {
       COUNT(*) classes, SUM(i.gross) gross, SUM(i.commission) commission, SUM(i.gst) gst, SUM(i.net) net
     FROM invoices i JOIN users u ON u.id = i.user_id LEFT JOIN tutor_profiles tp ON tp.user_id = i.user_id
     WHERE i.type = 'commission' AND i.created_at >= ? AND i.created_at < ? ${tutorId ? 'AND i.user_id = ?' : ''}
-    GROUP BY i.user_id ORDER BY net DESC`, from, to, ...(tutorId ? [tutorId] : []));
+    GROUP BY i.user_id, u.id, tp.user_id ORDER BY net DESC`, from, to, ...(tutorId ? [tutorId] : []));
   for (const x of rows) {
     x.missed_by_tutor = q.get(`SELECT COUNT(*) n FROM sessions s JOIN bookings b ON b.id = s.booking_id
       WHERE b.tutor_id = ? AND s.attendance = 'tutor_absent' AND s.marked_at >= ? AND s.marked_at < ?`, x.tutor_id, from, to).n;
@@ -211,7 +211,7 @@ r.get('/admin/analytics', requireAuth('admin'), (req, res) => {
         ROUND(CASE WHEN tp.rating_count > 0 THEN tp.rating_sum * 1.0 / tp.rating_count END, 1) rating,
         (SELECT COUNT(*) FROM sessions s JOIN bookings b ON b.id = s.booking_id WHERE b.tutor_id = u.id AND s.attendance = 'tutor_absent' AND s.marked_at >= ?) missed
       FROM invoices i JOIN users u ON u.id = i.user_id LEFT JOIN tutor_profiles tp ON tp.user_id = u.id
-      WHERE i.type = 'commission' AND i.created_at >= ? GROUP BY u.id ORDER BY classes DESC LIMIT 10`, since, since),
+      WHERE i.type = 'commission' AND i.created_at >= ? GROUP BY u.id, tp.user_id ORDER BY classes DESC LIMIT 10`, since, since),
   });
 });
 

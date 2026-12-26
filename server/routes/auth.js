@@ -10,7 +10,7 @@ const STAFF_ROLES = ['admin', 'staff', 'accounts'];
 
 const r = express.Router();
 const DUMMY_HASH = bcrypt.hashSync('timing-equaliser', 12);
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: Number(process.env.AUTH_RATE_LIMIT || 20), standardHeaders: true, legacyHeaders: false,
+const authLimiter = rateLimit({ ...require('../cache').store('auth'), windowMs: 15 * 60 * 1000, limit: Number(process.env.AUTH_RATE_LIMIT || 20), standardHeaders: true, legacyHeaders: false,
   message: { error: 'Too many attempts. Please try again in 15 minutes.' } });
 
 function publicUser(u) {
@@ -19,7 +19,7 @@ function publicUser(u) {
 }
 
 // ---------- Email OTP (login, email verification, password reset) ----------
-const otpLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false,
+const otpLimiter = rateLimit({ ...require('../cache').store('otp'), windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false,
   message: { error: 'Too many code requests. Please wait 15 minutes.' } });
 const hashCode = (email, code) => crypto.createHmac('sha256', LOCAL_SECRET).update(email + ':' + code).digest('hex');
 const PURPOSE_TEXT = { login: 'Your login code', verify: 'Verify your email', reset: 'Reset your password', mfa: 'Your Tutehop sign-in code' };
