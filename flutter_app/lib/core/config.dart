@@ -1,7 +1,9 @@
 class AppConfig {
-  static const String baseUrl = String.fromEnvironment(
+  static String get baseUrl => const bool.fromEnvironment('dart.library.js_interop')
+      ? Uri.base.origin
+      : const String.fromEnvironment(
     'BASE_URL',
-    defaultValue: 'http://10.0.2.2:3000',
+    defaultValue: 'https://tutehop-api-ea0k.onrender.com',
   );
 
   /// Override at runtime via `main_parent.dart` / `main_tutor.dart`,
