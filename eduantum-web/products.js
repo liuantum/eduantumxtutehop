@@ -41,7 +41,7 @@ export const PRODUCTS = [
     accent: '#2B4EFF',
     accentSoft: '#EEF2FF',
     website: 'https://tutehop.in',
-    apiBase: 'http://localhost:3000',
+    apiBase: 'https://tutehop-api.onrender.com',
     stats: [
       { value: '3 km', label: 'Home radius' },
       { value: '4-digit', label: 'OTP start code' },
