@@ -1,4 +1,6 @@
 'use strict';
+// Always isolate demo fixtures from hosted services.
+for (const key of ['DATABASE_URL', 'REDIS_URL', 'RENDER']) delete process.env[key];
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

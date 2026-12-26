@@ -1,4 +1,6 @@
 'use strict';
+// Always isolate demo fixtures from hosted services.
+for (const key of ['DATABASE_URL', 'REDIS_URL', 'RENDER']) delete process.env[key];
 // End-to-end API smoke test against a fresh temporary database.
 const os = require('os'), path = require('path'), fs = require('fs');
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tutehop-'));

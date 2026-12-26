@@ -1,4 +1,6 @@
 'use strict';
+// Always isolate demo fixtures from hosted services.
+for (const key of ['DATABASE_URL', 'REDIS_URL', 'RENDER']) delete process.env[key];
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -26,14 +28,11 @@ server.listen(0, '127.0.0.1', async () => {
     const roles = ['parent', 'tutor', 'admin', 'staff', 'accounts'];
     for (const role of roles) {
       const root = '/' + role + '/';
-      const html = await (await fetch(origin + root)).text();
-      assert.ok(html.includes(root + 'manifest.webmanifest'));
-      const manifest = await (await fetch(origin + root + 'manifest.webmanifest')).json();
-      assert.deepEqual([manifest.id, manifest.scope, manifest.start_url], [root, root, root]);
-      if (['parent', 'tutor'].includes(role)) {
-        assert.ok(html.includes('/' + role + '-192.png'));
-        assert.deepEqual(manifest.icons.map(icon => icon.src), [192,512].map(size => '/' + role + '-' + size + '.png'));
-      }
+      const response = await fetch(origin + root, { redirect: 'manual' });
+      assert.equal(response.status, 302);
+      const expected = ['parent', 'tutor'].includes(role)
+        ? '/tutehop/?portal=' + role : '/portal.html?product=tutehop&portal=' + role;
+      assert.equal(response.headers.get('location'), expected);
       await request(role, '/auth/login', 200, role === 'admin'
         ? { login: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD }
         : { login: role + '@demo.in', password: 'Demo@1234' });
@@ -68,7 +67,7 @@ server.listen(0, '127.0.0.1', async () => {
     await request('staff', '/auth/logout', 200, {});
     assert.equal((await request('staff', '/auth/me')).user, null);
     assert.equal((await request('parent', '/auth/me')).user.role, 'parent');
-    console.log('Five portal manifests, concurrent sessions, permissions and account lifecycle passed.');
+    console.log('Five portal redirects, concurrent sessions, permissions and account lifecycle passed.');
   } catch (error) {
     console.error(error);
     process.exitCode = 1;
