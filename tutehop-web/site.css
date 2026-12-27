@@ -55,7 +55,8 @@ section{padding:clamp(56px,7vw,104px) var(--gutter) 0}
 .navy .phone{background:#2a3180}
 
 /* Header */
-.top{position:sticky;top:0;z-index:20;background:#fffffff2;padding:12px var(--gutter)}
+.top{position:sticky;top:0;z-index:20;background:#fff;padding:12px var(--gutter)}
+.js [role=tabpanel]{scroll-margin-top:110px}
 .top .wrap{display:flex;align-items:center;gap:28px}
 .logo{flex:none}
 .logo img{width:148px;height:auto}

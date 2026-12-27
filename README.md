@@ -49,6 +49,18 @@ Run the automated checks with `npm test`.
 
 ---
 
+## Android apps
+
+The homepage offers two signed Android apps, `tutehop-web/downloads/tutehop-parent.apk` and `tutehop-tutor.apk`. They need Android 7 or newer and talk to https://tutehop.eduantum.online. To publish an update:
+
+1. Raise `version` in `flutter_app/pubspec.yaml`, including the number after `+`. Phones only install a higher number over an older one.
+2. Set `TUTEHOP_KEY_PROPERTIES` to the path of `key.properties`. That file sits beside the release keystore and is never committed.
+3. Run `./build-android.sh`, then commit the two APKs and `apps.json`.
+
+Every update must be signed with the same keystore. If it is lost, existing users have to uninstall the app before they can install a new version.
+
+---
+
 ## What's inside
 
 ### Parents

@@ -47,6 +47,11 @@ android {
         resValues = true
     }
 
+    // Plugins bring x86_64 libraries even when Flutter isn't built for x86_64, and the app would crash on such devices.
+    if ((findProperty("target-platform") as String?)?.contains("android-x64") == false) {
+        packaging.jniLibs.excludes += "lib/x86_64/**"
+    }
+
     signingConfigs {
         if (keyFile.exists()) {
             create("release") {
