@@ -47,10 +47,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
       final res = await widget.auth.api.get('/bookings/${widget.bookingId}');
       final msgs = await widget.auth.api.get('/bookings/${widget.bookingId}/messages').catchError((_) => <String, dynamic>{'items': []});
       setState(() {
-        _booking = res['booking'] as Map<String, dynamic>?;
-        _sessions = List<Map<String, dynamic>>.from(res['sessions'] ?? []);
-        _progress = List<Map<String, dynamic>>.from(res['progress'] ?? []);
-        _homework = List<Map<String, dynamic>>.from(res['homework'] ?? []);
+        final b = res['booking'] as Map<String, dynamic>;
+        _booking = b;
+        _sessions = List<Map<String, dynamic>>.from(b['sessions'] ?? []);
+        _progress = List<Map<String, dynamic>>.from(b['progress'] ?? []);
+        _homework = List<Map<String, dynamic>>.from(b['homework'] ?? []);
         _messages = List<Map<String, dynamic>>.from(msgs['items'] ?? []);
       });
     } catch (e) {
@@ -60,10 +61,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
     }
   }
 
-  Future<void> _respond(String action) async {
+  Future<void> _respond(bool accept) async {
     try {
-      await widget.auth.api.post('/bookings/${widget.bookingId}/respond', {'action': action});
-      if (mounted) showSnack(context, 'Booking $action');
+      await widget.auth.api.post('/bookings/${widget.bookingId}/respond', {'accept': accept});
+      if (mounted) showSnack(context, accept ? 'Booking accepted' : 'Booking declined');
       _load();
     } catch (e) {
       if (mounted) showSnack(context, e.toString(), isError: true);
@@ -71,9 +72,25 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
   }
 
   Future<void> _cancel() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cancel this booking?'),
+        content: const Text('All classes that have not started are cancelled and their fees go back to the parent\'s wallet.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep booking')),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(96, 42), backgroundColor: AppColors.bad),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Cancel booking'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
     try {
-      await widget.auth.api.post('/bookings/${widget.bookingId}/cancel');
-      if (mounted) showSnack(context, 'Booking cancelled');
+      final res = await widget.auth.api.post('/bookings/${widget.bookingId}/cancel');
+      if (mounted) showSnack(context, 'Booking cancelled. ${formatRs(res['refund'] ?? 0)} refunded to the parent.');
       _load();
     } catch (e) {
       if (mounted) showSnack(context, e.toString(), isError: true);
@@ -119,6 +136,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
                 children: List.generate(
                   5,
                   (i) => IconButton(
+                    tooltip: i == 0 ? '1 star' : '${i + 1} stars',
                     icon: Icon(i < rating ? Icons.star : Icons.star_border, color: Colors.amber),
                     onPressed: () => setDlg(() => rating = i + 1),
                   ),
@@ -174,7 +192,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
   Future<void> _addProgress() async {
     final topicsCtrl = TextEditingController();
     final notesCtrl = TextEditingController();
-    String level = 'good';
+    int level = 4;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -185,15 +203,17 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
             children: [
               TextField(controller: topicsCtrl, decoration: const InputDecoration(labelText: 'Topics covered')),
               const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
+              DropdownButtonFormField<int>(
                 initialValue: level,
                 decoration: const InputDecoration(labelText: 'Understanding'),
                 items: const [
-                  DropdownMenuItem(value: 'needs_help', child: Text('Needs help')),
-                  DropdownMenuItem(value: 'good', child: Text('Good')),
-                  DropdownMenuItem(value: 'excellent', child: Text('Excellent')),
+                  DropdownMenuItem(value: 1, child: Text('1 - Needs a lot of help')),
+                  DropdownMenuItem(value: 2, child: Text('2 - Needs help')),
+                  DropdownMenuItem(value: 3, child: Text('3 - Okay')),
+                  DropdownMenuItem(value: 4, child: Text('4 - Good')),
+                  DropdownMenuItem(value: 5, child: Text('5 - Excellent')),
                 ],
-                onChanged: (v) => setDlg(() => level = v ?? 'good'),
+                onChanged: (v) => setDlg(() => level = v ?? 4),
               ),
               const SizedBox(height: 8),
               TextField(controller: notesCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Strengths / areas to improve')),
@@ -260,7 +280,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
 
   Future<void> _updateHomework(int hid, String status) async {
     try {
-      await widget.auth.api.post('/homework/$hid', {'status': status});
+      await widget.auth.api.post('/homework/$hid', {});
       if (mounted) showSnack(context, 'Homework marked $status');
       _load();
     } catch (e) {
@@ -285,6 +305,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
     final b = _booking;
     final status = b?['status']?.toString() ?? '';
     final meetingLink = b?['meeting_link']?.toString() ?? '';
+    final other = b?[_isTutor ? 'parent' : 'tutor'] as Map<String, dynamic>?;
+    final child = b?['child'] as Map<String, dynamic>?;
+    final canReview = !_isTutor && b?['review'] == null && _sessions.any((s) => s['status'] == 'completed');
 
     return Scaffold(
       appBar: AppBar(
@@ -326,13 +349,33 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
                                 ],
                               ),
                               const SizedBox(height: 6),
-                              Text('${b['mode'] ?? ''} · ${b['start_time'] ?? ''} · ${formatRs(b['total_amount'] ?? 0)}', style: const TextStyle(color: AppColors.muted)),
-                              if (_isTutor && b['parent_name'] != null) ...[
+                              Text('${modeLabel(b['mode'])} · ${b['time'] ?? ''} · ${b['duration_min'] ?? 60} min · ${formatRs(b['amount'] ?? 0)}', style: const TextStyle(color: AppColors.muted)),
+                              const SizedBox(height: 4),
+                              Text('${b['total_sessions']} ${b['total_sessions'] == 1 ? 'class' : 'classes'} from ${formatDate(b['start_date'])}', style: const TextStyle(color: AppColors.muted)),
+                              if (other != null) ...[
                                 const SizedBox(height: 4),
-                                Text('Parent: ${b['parent_name']}'),
-                              ] else if (!_isTutor && b['tutor_name'] != null) ...[
+                                Text('${_isTutor ? 'Parent' : 'Tutor'}: ${other['name']}'),
+                              ],
+                              if (child != null) ...[
                                 const SizedBox(height: 4),
-                                Text('Tutor: ${b['tutor_name']}'),
+                                Text('Student: ${[child['name'], child['grade']].where((x) => x != null && '$x'.isNotEmpty).join(', ')}'),
+                              ],
+                              if ((b['address']?.toString() ?? '').isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text('Address: ${b['address']}'),
+                                if (_isTutor && b['lat'] != null)
+                                  TextButton.icon(
+                                    onPressed: () => launchUrl(
+                                      Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': '${b['lat']},${b['lng']}'}),
+                                      mode: LaunchMode.externalApplication,
+                                    ),
+                                    icon: const Icon(Icons.directions_outlined, size: 18),
+                                    label: const Text('Open in Maps'),
+                                  ),
+                              ],
+                              if ((b['notes']?.toString() ?? '').isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text('Notes: ${b['notes']}'),
                               ],
                               const SizedBox(height: 12),
                               Wrap(
@@ -340,8 +383,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
                                 runSpacing: 8,
                                 children: [
                                   if (_isTutor && status == 'requested') ...[
-                                    FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(110, 40)), onPressed: () => _respond('accept'), child: const Text('Accept')),
-                                    OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(110, 40)), onPressed: () => _respond('decline'), child: const Text('Decline')),
+                                    FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(110, 40)), onPressed: () => _respond(true), child: const Text('Accept')),
+                                    OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(110, 40)), onPressed: () => _respond(false), child: const Text('Decline')),
                                   ],
                                   if (_isTutor && b['mode'] == 'online' && status == 'accepted')
                                     OutlinedButton.icon(
@@ -357,7 +400,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
                                       icon: const Icon(Icons.videocam, size: 18),
                                       label: const Text('Join online'),
                                     ),
-                                  if (!_isTutor && status == 'completed')
+                                  if (canReview)
                                     OutlinedButton.icon(
                                       style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
                                       onPressed: _reviewBooking,
@@ -394,12 +437,12 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
                                   Row(
                                     children: [
                                       Expanded(
-                                        child: Text('${formatDate(s['session_date'])} · ${s['start_time'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                                        child: Text('${formatDate(s['date'])} · ${b['time'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
                                       ),
                                       StatusBadge(sStatus),
                                     ],
                                   ),
-                                  if (!_isTutor && otp != null && otp.isNotEmpty) ...[
+                                  if (!_isTutor && b['mode'] == 'offline' && (sStatus == 'scheduled' || sStatus == 'on_the_way') && otp != null) ...[
                                     const SizedBox(height: 6),
                                     Text('Start code: $otp', style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w800)),
                                   ],
@@ -419,7 +462,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
                                           OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(0, 36)), onPressed: () => _sessionAction(sid, 'attendance', {'status': 'student_absent'}), child: const Text('Student absent')),
                                       ],
                                     ),
-                                  ] else if (!_isTutor && sStatus == 'scheduled') ...[
+                                  ] else if (!_isTutor && sStatus == 'scheduled' && '${s['date']}'.compareTo(todayIST()) <= 0) ...[
                                     const SizedBox(height: 8),
                                     TextButton(
                                       onPressed: () => _sessionAction(sid, 'report-absent'),
@@ -498,7 +541,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
                             child: Card(
                               child: ListTile(
                                 title: Text(p['topics']?.toString() ?? 'Report', style: const TextStyle(fontWeight: FontWeight.w700)),
-                                subtitle: Text(p['notes']?.toString() ?? p['understanding']?.toString() ?? ''),
+                                subtitle: Text([if (p['understanding'] != null) 'Understanding ${p['understanding']}/5', if (p['notes'] != null) p['notes']].join(' · ')),
                               ),
                             ),
                           )),
@@ -520,7 +563,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> with SingleTi
                           child: Card(
                             child: ListTile(
                               title: Text(h['title']?.toString() ?? 'Homework', style: const TextStyle(fontWeight: FontWeight.w700)),
-                              subtitle: Text('Due: ${formatDate(h['due_date'])}'),
+                              subtitle: Text([if (h['details'] != null) h['details'], if (h['due_date'] != null) 'Due ${formatDate(h['due_date'])}'].join(' · ')),
                               trailing: !_isTutor && hStatus == 'assigned'
                                   ? TextButton(onPressed: () => _updateHomework(hid, 'done'), child: const Text('Mark done'))
                                   : _isTutor && hStatus == 'done'

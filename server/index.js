@@ -29,7 +29,8 @@ app.use(helmet({
       'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
       'font-src': ["'self'", 'https://fonts.gstatic.com'],
       'img-src': ["'self'", 'data:', 'blob:', 'https://*.tile.openstreetmap.org', 'https://api.qrserver.com'],
-      'connect-src': ["'self'", 'ws:', 'wss:', 'https://nominatim.openstreetmap.org', 'https://lumberjack.razorpay.com', 'https://api.razorpay.com'],
+      // Flutter downloads fonts for symbols such as ★ and for Indian scripts with fetch, so they need connect-src too.
+      'connect-src': ["'self'", 'ws:', 'wss:', 'https://fonts.gstatic.com', 'https://nominatim.openstreetmap.org', 'https://lumberjack.razorpay.com', 'https://api.razorpay.com'],
       'upgrade-insecure-requests': lib.IS_PROD ? [] : null,
     },
   },
@@ -41,12 +42,20 @@ app.use('/api/payments/razorpay/webhook', express.raw({ type: '*/*', limit: '200
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 
-// Health check verifying PostgreSQL connectivity.
+// Health check for the server, Redis and PostgreSQL. The host calls this every few seconds, so a healthy database
+// is only re-checked every 30 minutes: querying it each time would never let the free database go to sleep and
+// would use up its monthly compute hours. A failed check is repeated on every call until the database is back.
+const DB_CHECK_MS = 30 * 60 * 1000;
+let dbCheckedAt = 0;
 app.get('/healthz', async (_req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
-    const row = await q.get('SELECT 1 AS ok');
-    if (!require('./cache').ready() || !row?.ok) return res.sendStatus(503);
+    if (!require('./cache').ready()) return res.sendStatus(503);
+    if (Date.now() - dbCheckedAt > DB_CHECK_MS) {
+      dbCheckedAt = 0;
+      await q.get('SELECT 1 AS ok');
+      dbCheckedAt = Date.now();
+    }
     res.json({ status: 'ok' });
   } catch {
     res.sendStatus(503);

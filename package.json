@@ -7,7 +7,8 @@
     "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server/index.js",
     "dev": "SEED_DEMO=1 node --disable-warning=ExperimentalWarning --watch server/index.js",
     "seed:demo": "node --disable-warning=ExperimentalWarning server/seed.js --demo",
-    "test": "node --disable-warning=ExperimentalWarning test/uploads.js && node --disable-warning=ExperimentalWarning test/uploads-s3-real.js && node --disable-warning=ExperimentalWarning test/uploads-pg.js && node --disable-warning=ExperimentalWarning test/cf-pages-proxy.js && node --disable-warning=ExperimentalWarning test/migration.js && node --disable-warning=ExperimentalWarning test/reconcile.js && node --disable-warning=ExperimentalWarning test/production-seed.js && node --disable-warning=ExperimentalWarning test/api-contract.js && node --disable-warning=ExperimentalWarning test/frontend-contract.js && node --disable-warning=ExperimentalWarning test/portals.js && node --disable-warning=ExperimentalWarning test/smoke.js && node --disable-warning=ExperimentalWarning test/concurrency.js"
+    "test": "node --disable-warning=ExperimentalWarning test/uploads.js && node --disable-warning=ExperimentalWarning test/uploads-s3-real.js && node --disable-warning=ExperimentalWarning test/uploads-pg.js && node --disable-warning=ExperimentalWarning test/cf-pages-proxy.js && node --disable-warning=ExperimentalWarning test/migration.js && node --disable-warning=ExperimentalWarning test/reconcile.js && node --disable-warning=ExperimentalWarning test/production-seed.js && node --disable-warning=ExperimentalWarning test/api-contract.js && node --disable-warning=ExperimentalWarning test/frontend-contract.js && node --disable-warning=ExperimentalWarning test/portals.js && node --disable-warning=ExperimentalWarning test/smoke.js && node --disable-warning=ExperimentalWarning test/concurrency.js && node --disable-warning=ExperimentalWarning test/jobs-payments.js",
+    "test:app": "node --disable-warning=ExperimentalWarning test/app-journey.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",
@@ -29,6 +30,7 @@
   },
   "private": true,
   "devDependencies": {
+    "playwright": "^1.63.0",
     "socket.io-client": "^4.8.1"
   }
 }

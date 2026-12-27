@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/auth_state.dart';
 import '../../core/formatters.dart';
+import '../../core/place.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'tutor_detail_screen.dart';
@@ -19,22 +20,44 @@ class _FindTutorsScreenState extends State<FindTutorsScreen> {
   String _category = '';
   List<Map<String, dynamic>> _tutors = [];
   bool _loading = true;
+  Place? _place;
 
   @override
   void initState() {
     super.initState();
-    _search();
+    _start();
+  }
+
+  Future<void> _start() async {
+    _place = await Place.saved();
+    await _search();
+  }
+
+  Future<void> _choosePlace() async {
+    final p = await pickPlace(context, title: 'Where should the tutor come?');
+    if (p == null) return;
+    await p.save();
+    if (!mounted) return;
+    setState(() => _place = p);
+    await _search();
   }
 
   Future<void> _search() async {
+    if (!mounted) return;
+    if (_mode == 'offline' && _place == null) {
+      setState(() {
+        _tutors = [];
+        _loading = false;
+      });
+      return;
+    }
     setState(() => _loading = true);
     try {
       final query = <String, dynamic>{
         'mode': _mode,
         if (_category.isNotEmpty) 'category': _category,
-        // Default Koramangala demo coordinates when searching nearby home tutors.
-        if (_mode == 'offline') 'lat': '12.9352',
-        if (_mode == 'offline') 'lng': '77.6245',
+        if (_mode == 'offline') 'lat': _place!.lat,
+        if (_mode == 'offline') 'lng': _place!.lng,
       };
       final res = await widget.auth.api.get('/tutors', query: query);
       setState(() => _tutors = List<Map<String, dynamic>>.from(res['items'] ?? []));
@@ -99,12 +122,21 @@ class _FindTutorsScreenState extends State<FindTutorsScreen> {
               ],
             ),
           ),
+          if (_mode == 'offline')
+            ListTile(
+              leading: const Icon(Icons.place_outlined, color: AppColors.primary),
+              title: Text(_place?.address ?? 'Set your home location', maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: TextButton(onPressed: _choosePlace, child: Text(_place == null ? 'Set' : 'Change')),
+              onTap: _choosePlace,
+            ),
           const SizedBox(height: 8),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _tutors.isEmpty
-                    ? const EmptyState(icon: Icons.search_off, title: 'No tutors found', subtitle: 'Try switching mode or clearing the subject filter.')
+                    ? _mode == 'offline' && _place == null
+                        ? const EmptyState(icon: Icons.place_outlined, title: 'Where do you live?', subtitle: 'Set your home location to see tutors who can come to you.')
+                        : const EmptyState(icon: Icons.search_off, title: 'No tutors found', subtitle: 'Try switching mode or clearing the subject filter.')
                     : RefreshIndicator(
                         onRefresh: _search,
                         child: ListView.separated(
@@ -114,7 +146,7 @@ class _FindTutorsScreenState extends State<FindTutorsScreen> {
                           itemBuilder: (_, i) {
                             final t = _tutors[i];
                             final id = (t['id'] ?? t['user_id']) as num;
-                            final verified = t['verified_badge'] == true;
+                            final verified = t['fully_verified'] == true;
                             final cats = (t['categories'] is List)
                                 ? (t['categories'] as List).map((e) => widget.auth.categoryName(e.toString())).join(', ')
                                 : '';
@@ -130,13 +162,13 @@ class _FindTutorsScreenState extends State<FindTutorsScreen> {
                                     if (verified) const Icon(Icons.verified, size: 16, color: AppColors.ok),
                                   ],
                                 ),
-                                subtitle: Text('$cats\n${formatRs(t['rate_per_session'] ?? 0)} / hr${t['distance_km'] != null ? ' · ${t['distance_km']} km' : ''}'),
+                                subtitle: Text('${t['rating'] != null ? '★ ${t['rating']} (${t['reviews']}) · ' : ''}$cats\n${formatRs(t['rate_per_session'] ?? 0)} / hr${t['distance_km'] != null ? ' · ${t['distance_km']} km' : ''}'),
                                 isThreeLine: true,
                                 trailing: const Icon(Icons.chevron_right),
                                 onTap: () => Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) => TutorDetailScreen(auth: widget.auth, tutorId: id.toInt(), defaultMode: _mode),
+                                    builder: (_) => TutorDetailScreen(auth: widget.auth, tutorId: id.toInt(), defaultMode: _mode, place: _place),
                                   ),
                                 ),
                               ),

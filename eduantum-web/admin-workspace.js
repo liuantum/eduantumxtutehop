@@ -12,32 +12,36 @@ export function createAdminClient(product, role) {
     'X-Tutehop-App': role,
     ...(json ? { 'Content-Type': 'application/json' } : {}),
   });
-  async function request(path, { method = 'GET', body } = {}) {
+  async function request(path, { method = 'GET', body, form } = {}) {
     const res = await fetch(apiBase + '/api' + path, {
       method,
       headers: headers(body !== undefined),
       credentials: 'include',
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(form ? { body: form } : body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
     return data;
   }
-  return { apiBase, request };
+  // Address for opening a protected file (KYC document, payment screenshot) in a new tab.
+  const fileUrl = (path) => `${apiBase}/api${path}?portal=${role}`;
+  return { apiBase, request, fileUrl };
 }
 
-function tabsForRole(role) {
+function tabsForRole(role, permissions = []) {
   const all = [
     { id: 'overview', label: 'Overview', icon: '📊', roles: ['admin', 'staff', 'accounts'] },
-    { id: 'kyc', label: 'KYC Approvals', icon: '🪪', roles: ['admin', 'staff'] },
+    { id: 'kyc', label: 'KYC Approvals', icon: '🪪', roles: ['admin', 'staff'], perm: 'kyc' },
     { id: 'payments', label: 'Payments & Payouts', icon: '💳', roles: ['admin', 'accounts'] },
     { id: 'payouts', label: 'Weekly Payouts', icon: '🏦', roles: ['admin', 'accounts'] },
-    { id: 'bookings', label: 'Bookings', icon: '📅', roles: ['admin', 'staff'] },
-    { id: 'users', label: 'Users', icon: '👥', roles: ['admin', 'staff'] },
-    { id: 'tickets', label: 'Helpline Tickets', icon: '💬', roles: ['admin', 'staff'] },
-    { id: 'sos', label: 'SOS Alerts', icon: '🚨', roles: ['admin', 'staff'] },
+    { id: 'bookings', label: 'Bookings', icon: '📅', roles: ['admin', 'staff'], perm: 'bookings' },
+    { id: 'users', label: 'Users', icon: '👥', roles: ['admin', 'staff'], perm: 'users' },
+    { id: 'tickets', label: 'Helpline Tickets', icon: '💬', roles: ['admin', 'staff'], perm: 'tickets' },
+    { id: 'sos', label: 'SOS Alerts', icon: '🚨', roles: ['admin', 'staff'], perm: 'sos' },
+    { id: 'team', label: 'Team', icon: '🧑‍💼', roles: ['admin'] },
+    { id: 'settings', label: 'Settings', icon: '⚙️', roles: ['admin'] },
   ];
-  return all.filter((t) => t.roles.includes(role));
+  return all.filter((t) => t.roles.includes(role) && (role !== 'staff' || !t.perm || permissions.includes(t.perm)));
 }
 
 export function renderProductSwitcher(root, user, role, onSelectProduct, onLogout) {
@@ -87,7 +91,7 @@ export function renderProductSwitcher(root, user, role, onSelectProduct, onLogou
 export function renderProductWorkspace(root, product, user, role, onSwitchHub, onSelectProduct, onLogout) {
   document.body.className = 'ws-body';
   const client = createAdminClient(product, role);
-  const tabs = tabsForRole(role);
+  const tabs = tabsForRole(role, user.permissions);
   let activeTab = tabs[0].id;
 
   root.innerHTML = `
@@ -173,6 +177,8 @@ export function renderProductWorkspace(root, product, user, role, onSwitchHub, o
       if (tab === 'users') return await renderUsers();
       if (tab === 'tickets') return await renderTickets();
       if (tab === 'sos') return await renderSos();
+      if (tab === 'team') return await renderTeam();
+      if (tab === 'settings') return await renderSettings();
     } catch (e) {
       view.innerHTML = `<div class="notice err">${esc(e.message)}</div>`;
     }
@@ -186,7 +192,7 @@ export function renderProductWorkspace(root, product, user, role, onSwitchHub, o
         ${items.map(([k, v]) => `
           <div class="ws-stat">
             <span>${esc(k.replace(/_/g, ' '))}</span>
-            <strong>${esc(k.includes('gmv') || k.includes('payout') || k.includes('revenue') ? rs(v) : v)}</strong>
+            <strong>${esc(['gmv', 'payouts', 'ad_revenue', 'wallet_float'].includes(k) ? rs(v) : v)}</strong>
           </div>
         `).join('')}
       </div>
@@ -211,15 +217,20 @@ export function renderProductWorkspace(root, product, user, role, onSwitchHub, o
                 <td>${esc(t.qualification || '-')}</td>
                 <td><span class="status-pill status-${t.kyc_status === 'approved' ? 'live' : t.kyc_status === 'rejected' ? 'coming_soon' : 'beta'}">${esc(t.kyc_status)}</span></td>
                 <td class="ws-actions">
-                  ${t.kyc_status !== 'approved' ? `<button class="btn btn-sm btn-primary" data-kyc-ok="${t.user_id}">Approve</button>` : ''}
-                  ${t.kyc_status !== 'rejected' ? `<button class="btn btn-sm btn-ghost" data-kyc-no="${t.user_id}">Reject</button>` : ''}
+                  <button class="btn btn-sm btn-ghost" data-kyc-view="${t.id}">View documents</button>
+                  ${t.kyc_status !== 'approved' ? `<button class="btn btn-sm btn-primary" data-kyc-ok="${t.id}">Approve</button>` : ''}
+                  ${t.kyc_status !== 'rejected' ? `<button class="btn btn-sm btn-ghost" data-kyc-no="${t.id}">Reject</button>` : ''}
                 </td>
               </tr>
             `).join('')}
           </tbody>
         </table>
       </div>
+      <div id="ws-detail"></div>
     `;
+    view.querySelectorAll('[data-kyc-view]').forEach((b) => (b.onclick = async () => {
+      try { showKyc(await client.request('/admin/kyc/' + b.dataset.kycView)); } catch (e) { notify(e.message, true); }
+    }));
     view.querySelectorAll('[data-kyc-ok]').forEach((b) => {
       b.onclick = async () => {
         try {
@@ -242,6 +253,32 @@ export function renderProductWorkspace(root, product, user, role, onSwitchHub, o
     });
   }
 
+  function showKyc({ tutor, docs }) {
+    const box = view.querySelector('#ws-detail');
+    box.innerHTML = `
+      <div class="ws-card" style="margin-top:18px">
+        <h3 style="margin:0 0 6px">${esc(tutor.name)}</h3>
+        <p class="muted">${esc(tutor.phone)} · ${esc(tutor.address || 'No address')} · Teaches ${esc(tutor.categories.join(', ') || 'nothing yet')} · ${rs(tutor.rate_per_session)} an hour</p>
+        <p class="ws-actions">${docs.map((d) => `<a class="btn btn-sm btn-ghost" href="${esc(client.fileUrl('/admin/kyc-doc/' + d.id))}" target="_blank" rel="noopener">${esc(d.doc_type.replace(/_/g, ' '))}</a>`).join('') || 'No documents uploaded.'}</p>
+        <form class="ws-form">
+          <label>Background check
+            <select name="status">${['not_started', 'in_progress', 'clear', 'flagged'].map((x) => `<option value="${x}" ${x === tutor.background_check ? 'selected' : ''}>${x.replace('_', ' ')}</option>`).join('')}</select></label>
+          <label>Note (needed when flagged) <input name="note" maxlength="500" value="${esc(tutor.background_note || '')}"></label>
+          <label class="ws-check"><input type="checkbox" name="police_verified" ${tutor.police_verification ? 'checked' : ''}> Police verification seen</label>
+          <button class="btn btn-sm btn-primary">Save background check</button>
+        </form>
+      </div>`;
+    box.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target.elements;
+      try {
+        await client.request(`/admin/kyc/${tutor.id}/background`, { method: 'POST', body: { status: f.status.value, note: f.note.value.trim(), police_verified: f.police_verified.checked } });
+        notify('Background check saved');
+      } catch (err) { notify(err.message, true); }
+    };
+    box.scrollIntoView({ behavior: 'smooth' });
+  }
+
   async function renderPayments() {
     const data = await client.request('/admin/payments?status=pending');
     const pay = data.items || [];
@@ -259,6 +296,7 @@ export function renderProductWorkspace(root, product, user, role, onSwitchHub, o
                   <td><code>${esc(m.utr)}</code></td>
                   <td><strong>${rs(m.amount)}</strong></td>
                   <td class="ws-actions">
+                    ${m.proof_name ? `<a class="btn btn-sm btn-ghost" href="${esc(client.fileUrl(`/admin/payments/${m.id}/proof`))}" target="_blank" rel="noopener">Screenshot</a>` : ''}
                     <button class="btn btn-sm btn-primary" data-pay-ok="${m.id}">Approve</button>
                     <button class="btn btn-sm btn-ghost" data-pay-no="${m.id}">Reject</button>
                   </td>
@@ -347,10 +385,10 @@ export function renderProductWorkspace(root, product, user, role, onSwitchHub, o
             ${items.slice(0, 100).map((b) => `
               <tr>
                 <td>#${b.id}</td>
-                <td><strong>${esc(b.parent_name || '-')}</strong><br><small class="muted">${esc(b.tutor_name || '-')}</small></td>
+                <td><strong>${esc(b.parent || '-')}</strong><br><small class="muted">${esc(b.tutor || '-')}</small></td>
                 <td>${esc(b.category)}</td>
                 <td>${esc(b.mode)}</td>
-                <td>${rs(b.amount || b.total_amount || 0)}</td>
+                <td>${rs(b.amount)}</td>
                 <td><span class="status-pill status-${b.status === 'completed' || b.status === 'accepted' ? 'live' : 'beta'}">${esc(b.status)}</span></td>
               </tr>
             `).join('')}
@@ -397,10 +435,124 @@ export function renderProductWorkspace(root, product, user, role, onSwitchHub, o
     const items = data.items || [];
     view.innerHTML = !items.length
       ? `<div class="ws-card muted">No helpline tickets yet.</div>`
-      : `<div class="ws-card ws-table-wrap"><table class="ws-table"><thead><tr><th>ID</th><th>Subject</th><th>Category</th><th>Priority</th><th>Status</th></tr></thead><tbody>
-          ${items.map((t) => `<tr><td>#${t.id}</td><td><strong>${esc(t.subject)}</strong></td><td>${esc(t.category)}</td><td>${esc(t.priority)}</td><td>${esc(t.status)}</td></tr>`).join('')}
-        </tbody></table></div>`;
+      : `<div class="ws-card ws-table-wrap"><table class="ws-table"><thead><tr><th>ID</th><th>Subject</th><th>Category</th><th>Priority</th><th>Status</th><th></th></tr></thead><tbody>
+          ${items.map((t) => `<tr><td>#${t.id}</td><td><strong>${esc(t.subject)}</strong></td><td>${esc(t.category)}</td><td>${esc(t.priority)}</td><td>${esc(t.status.replace('_', ' '))}</td><td><button class="btn btn-sm btn-ghost" data-ticket="${t.id}">Open</button></td></tr>`).join('')}
+        </tbody></table></div><div id="ws-detail"></div>`;
+    view.querySelectorAll('[data-ticket]').forEach((b) => (b.onclick = () => showTicket(b.dataset.ticket).catch((e) => notify(e.message, true))));
   }
+
+  async function showTicket(id) {
+    const { ticket: t, messages } = await client.request('/tickets/' + id);
+    const box = view.querySelector('#ws-detail');
+    box.innerHTML = `
+      <div class="ws-card" style="margin-top:18px">
+        <h3 style="margin:0 0 6px">#${t.id} ${esc(t.subject)}</h3>
+        <p class="muted">${esc(t.user_name)} (${esc(t.user_role)}) · ${esc(t.user_phone)} · ${esc(t.user_email)}</p>
+        ${messages.map((m) => `<p class="ws-message"><strong>${esc(m.author)}</strong>${m.internal ? ' <em>(internal note)</em>' : ''}<br>${esc(m.body)}</p>`).join('')}
+        <form class="ws-form">
+          <label>Reply <textarea name="body" rows="3" maxlength="3000"></textarea></label>
+          <label class="ws-check"><input type="checkbox" name="internal"> Internal note, hidden from the customer</label>
+          <label>Status <select name="status">${['open', 'in_progress', 'resolved', 'closed'].map((x) => `<option value="${x}" ${x === t.status ? 'selected' : ''}>${x.replace('_', ' ')}</option>`).join('')}</select></label>
+          <button class="btn btn-sm btn-primary">Save</button>
+        </form>
+      </div>`;
+    box.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target.elements;
+      try {
+        if (f.body.value.trim()) await client.request(`/tickets/${t.id}/reply`, { method: 'POST', body: { body: f.body.value.trim(), internal: f.internal.checked } });
+        if (f.status.value !== t.status) await client.request(`/tickets/${t.id}/update`, { method: 'POST', body: { status: f.status.value } });
+        notify('Ticket saved');
+        await renderTickets();
+        await showTicket(t.id);
+      } catch (err) { notify(err.message, true); }
+    };
+  }
+
+  // ---------- Team: staff and accounts logins ----------
+  async function renderTeam() {
+    const [staff, accounts] = await Promise.all(['staff', 'accounts'].map((x) => client.request('/admin/users?role=' + x)));
+    const people = [...staff.items, ...accounts.items];
+    const perms = staff.perms;
+    const boxes = (chosen) => perms.map((p) => `<label class="ws-check"><input type="checkbox" name="perm" value="${esc(p)}" ${chosen.includes(p) ? 'checked' : ''}> ${esc(p)}</label>`).join('');
+    const picked = (form) => [...form.querySelectorAll('[name=perm]:checked')].map((x) => x.value);
+    view.innerHTML = `
+      <div class="ws-card" style="margin-bottom:18px">
+        <h3 style="margin:0 0 12px">Add a team member</h3>
+        <form class="ws-form" id="ws-team-add">
+          <label>Name <input name="name" required maxlength="80"></label>
+          <label>Email (sign-in codes are sent here) <input name="email" type="email" required></label>
+          <label>Mobile number <input name="phone" required inputmode="tel"></label>
+          <label>Password <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+          <label>Role <select name="role"><option value="staff">Staff</option><option value="accounts">Accounts</option></select></label>
+          <fieldset><legend>What staff can open (accounts logins always see payments only)</legend>${boxes(['tickets'])}</fieldset>
+          <button class="btn btn-sm btn-primary">Create login</button>
+        </form>
+      </div>
+      ${people.map((u) => `
+        <div class="ws-card" style="margin-bottom:12px">
+          <strong>${esc(u.name)}</strong> <span class="muted">${esc(u.email)} · ${esc(u.role)} · ${esc(u.status)}</span>
+          ${u.role === 'staff' ? `<form class="ws-form" data-perms="${u.id}"><fieldset>${boxes(JSON.parse(u.staff_permissions || '[]'))}</fieldset><button class="btn btn-sm btn-ghost">Save permissions</button></form>` : ''}
+        </div>`).join('') || '<div class="ws-card muted">No staff or accounts logins yet.</div>'}`;
+    view.querySelector('#ws-team-add').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target.elements;
+      try {
+        await client.request('/admin/staff', { method: 'POST', body: { name: f.name.value.trim(), email: f.email.value.trim(), phone: f.phone.value.trim(), password: f.password.value, role: f.role.value, permissions: picked(e.target) } });
+        notify('Login created');
+        renderTeam();
+      } catch (err) { notify(err.message, true); }
+    };
+    view.querySelectorAll('[data-perms]').forEach((form) => (form.onsubmit = async (e) => {
+      e.preventDefault();
+      try { await client.request(`/admin/staff/${form.dataset.perms}/permissions`, { method: 'POST', body: { permissions: picked(form) } }); notify('Permissions saved'); } catch (err) { notify(err.message, true); }
+    }));
+  }
+
+  // ---------- Settings: everything the server lists in /admin/config, one form per group ----------
+  async function renderSettings() {
+    const data = await client.request('/admin/config');
+    const groups = Map.groupBy(data.items, (i) => i.group);
+    const field = (i) => {
+      const name = `name="${esc(i.key)}"`;
+      if (i.type === 'bool') return `<label class="ws-check"><input type="checkbox" ${name} ${i.value === '1' ? 'checked' : ''}> ${esc(i.label)}</label>`;
+      if (i.type.startsWith('choice:')) return `<label>${esc(i.label)} <select ${name}>${i.type.slice(7).split('|').map((x) => `<option ${x === i.value ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`;
+      if (i.type === 'secret') return `<label>${esc(i.label)} <input type="password" ${name} autocomplete="new-password" placeholder="${i.is_set ? 'Saved. Type a new value to replace it' : 'Not set'}"></label>`;
+      return `<label>${esc(i.label)} <input ${i.type === 'str' ? '' : 'type="number" step="any"'} ${name} value="${esc(i.value)}"></label>`;
+    };
+    const extra = {
+      Payments: `<p class="muted">Razorpay webhook address: <code>${esc(location.origin)}/api/payments/razorpay/webhook</code><br>Webhook events: <code>payment.authorized</code>, <code>payment.captured</code>, <code>order.paid</code></p>
+        <label>UPI QR image for manual payments ${data.admin_qr_image ? `<img src="${esc(client.apiBase + data.admin_qr_image)}" alt="Current UPI QR code" width="120">` : ''}<input type="file" id="ws-qr" accept="image/png,image/jpeg,image/webp"></label>`,
+      'Email (Hostinger)': `<p class="muted">Email is ${data.email_configured ? 'connected' : 'not connected'}. <button type="button" class="btn btn-sm btn-ghost" id="ws-test-email">Send me a test email</button></p>`,
+    };
+    view.innerHTML = [...groups].map(([group, items]) => `
+      <details class="ws-card" style="margin-bottom:12px" ${group === 'Payments' ? 'open' : ''}>
+        <summary><strong>${esc(group)}</strong></summary>
+        <form class="ws-form">${items.map(field).join('')}${extra[group] || ''}<button class="btn btn-sm btn-primary">Save ${esc(group)}</button></form>
+      </details>`).join('');
+    view.querySelectorAll('form').forEach((form) => (form.onsubmit = async (e) => {
+      e.preventDefault();
+      const body = {};
+      for (const el of form.querySelectorAll('[name]')) {
+        if (el.type === 'checkbox') body[el.name] = el.checked ? '1' : '0';
+        else if (el.type !== 'password' || el.value) body[el.name] = el.value.trim();
+      }
+      try {
+        await client.request('/admin/config', { method: 'POST', body });
+        form.querySelectorAll('[type=password]').forEach((el) => { if (el.value) { el.value = ''; el.placeholder = 'Saved. Type a new value to replace it'; } });
+        notify('Settings saved');
+      } catch (err) { notify(err.message, true); }
+    }));
+    view.querySelector('#ws-qr').onchange = async (e) => {
+      const form = new FormData();
+      form.append('qr', e.target.files[0]);
+      try { await client.request('/admin/settings/qr', { method: 'POST', form }); notify('QR image saved'); renderSettings(); } catch (err) { notify(err.message, true); }
+    };
+    view.querySelector('#ws-test-email').onclick = async () => {
+      try { await client.request('/admin/config/test-email', { method: 'POST', body: {} }); notify('Test email sent to ' + user.email); } catch (err) { notify(err.message, true); }
+    };
+  }
+
 
   async function renderSos() {
     const data = await client.request('/admin/sos');

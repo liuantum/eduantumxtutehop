@@ -54,7 +54,7 @@ class _TutorBookingsScreenState extends State<TutorBookingsScreen> {
                       return Card(
                         child: ListTile(
                           title: Text('${b['parent_name'] ?? 'Parent'} · ${widget.auth.categoryName(b['category']?.toString() ?? '')}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                          subtitle: Text('${b['mode'] ?? ''} · ${b['start_time'] ?? ''} · ${formatRs(b['total_amount'] ?? 0)}'),
+                          subtitle: Text('${modeLabel(b['mode'])} · ${b['time'] ?? ''} · ${formatRs(b['amount'] ?? 0)}'),
                           trailing: StatusBadge(b['status']?.toString() ?? ''),
                           onTap: () => Navigator.push(
                             context,
