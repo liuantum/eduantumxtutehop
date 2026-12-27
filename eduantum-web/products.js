@@ -11,7 +11,7 @@ export const SITE = {
   brand: 'Eduantum',
   tagline: 'Learning apps kids love, parents trust.',
   domain: 'eduantum.in',
-  supportEmail: 'hello@eduantum.in',
+  supportEmail: 'support@eduantum.online',
   defaultApiBase: window.location.origin,
 };
 
