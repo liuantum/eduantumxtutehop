@@ -17,11 +17,13 @@ const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
 
+// Flutter's CanvasKit renderer compiles local WebAssembly modules.
 app.use(helmet({
   contentSecurityPolicy: {
     useDefaults: true,
     directives: {
-      'script-src': ["'self'", 'https://checkout.razorpay.com'],
+      'script-src': ["'self'", 'https://checkout.razorpay.com', (_req) => (_req.path.startsWith('/tutehop/') ? "'wasm-unsafe-eval'" : '')],
+      'worker-src': ["'self'", 'blob:'],
       'frame-src': ["'self'", 'https://api.razorpay.com', 'https://checkout.razorpay.com'],
       'media-src': ["'self'", 'blob:'],
       'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
@@ -38,6 +40,19 @@ app.use((_req, res, next) => { res.set('Permissions-Policy', 'geolocation=(self)
 app.use('/api/payments/razorpay/webhook', express.raw({ type: '*/*', limit: '200kb' }));
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
+
+// Health check verifying PostgreSQL connectivity.
+app.get('/healthz', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const row = await q.get('SELECT 1 AS ok');
+    if (!row?.ok) return res.sendStatus(503);
+    res.json({ status: 'ok' });
+  } catch {
+    res.sendStatus(503);
+  }
+});
+
 app.use(lib.loadUser);
 app.use('/api', (req, res, next) => {
   const allowed = lib.getAllowedOrigins();
@@ -73,10 +88,17 @@ app.use('/api', require('./routes/ops').router);
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api', (_req, _res, next) => next(lib.notFound('Unknown API route')));
 
+// Controlled public upload delivery (works across pg, s3, and local dev modes).
 app.get('/uploads/:name', (req, res, next) => {
   Promise.resolve(sendPublic(res, req.params.name)).catch(next);
 });
 app.use('/vendor/leaflet', express.static(path.join(__dirname, '..', 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
+
+// Role redirects and web client mounts (Flutter web bundle + Eduantum admin hub).
+for (const role of ['parent', 'tutor']) app.get('/' + role + '/', (_req, res) => res.redirect('/tutehop/?portal=' + role));
+for (const role of ['admin', 'staff', 'accounts']) app.get('/' + role + '/', (_req, res) => res.redirect('/portal.html?product=tutehop&portal=' + role));
+app.use('/tutehop', express.static(path.join(__dirname, '..', 'flutter_app', 'build', 'web')));
+app.use(express.static(path.join(__dirname, '..', 'eduantum-web'), { index: 'index.html', dotfiles: 'deny' }));
 require('./portals').mount(app);
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: lib.IS_PROD ? '1h' : 0 }));
 

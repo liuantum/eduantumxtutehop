@@ -1,18 +1,19 @@
-# Render Blueprint for Tutehop API + Socket.IO (Free tier, API-only)
+# Render Blueprint for Tutehop API + Web + Socket.IO (Free tier, Singapore)
 # Docs: https://render.com/docs/blueprint-spec
 # NOTE:
 # - PostgreSQL 17 + PostGIS must be provisioned separately (e.g. Neon) with migrations applied via boot init().
 # - Durable uploads default to UPLOAD_STORAGE=pg (PostgreSQL BYTEA in file_blobs with a conservative 200 MiB cap).
 #   Switch to UPLOAD_STORAGE=s3 with a private bucket when scaling beyond free DB storage.
-# - Redis is not used by this codebase and has been omitted; add it only when scaling beyond 1 instance.
+# - Redis is not required by this no-card stack.
 services:
   - type: web
     name: tutehop-api
     runtime: node
     plan: free
-    buildCommand: npm ci
+    region: singapore
+    buildCommand: npm ci && mkdir -p flutter_app/build/web && tar -xzf tutehop-web.tar.gz -C flutter_app/build/web
     startCommand: npm start
-    healthCheckPath: /
+    healthCheckPath: /healthz
     envVars:
       - key: NODE_ENV
         value: production
@@ -27,7 +28,7 @@ services:
       - key: ADMIN_EMAIL
         value: admin@eduantum.in
       - key: ADMIN_PASSWORD
-        sync: false
+        generateValue: true
       - key: ADMIN_PHONE
         value: "9000000000"
       - key: DATABASE_URL

@@ -12,7 +12,7 @@ export const SITE = {
   tagline: 'Learning apps kids love, parents trust.',
   domain: 'eduantum.in',
   supportEmail: 'hello@eduantum.in',
-  defaultApiBase: 'http://localhost:3000',
+  defaultApiBase: window.location.origin,
 };
 
 export const LEARNING_PILLS = [
@@ -41,7 +41,7 @@ export const PRODUCTS = [
     accent: '#2B4EFF',
     accentSoft: '#EEF2FF',
     website: 'https://tutehop.in',
-    // Empty string uses same-origin `/api` (recommended with a Vercel rewrite proxy to Render).
+    // Empty string uses same-origin `/api` (works on Render single-origin and behind a Pages/Vercel proxy).
     // Override with `window.EDUANTUM_API_BASE` only when using explicit cross-origin CORS + ALLOWED_ORIGINS.
     apiBase: '',
     stats: [
@@ -50,8 +50,8 @@ export const PRODUCTS = [
       { value: '100%', label: 'KYC verified' },
     ],
     apps: [
-      { label: 'Parent App', sub: 'Find & book tutors · Android', href: '#', icon: './assets/parent-192.png' },
-      { label: 'Tutor App', sub: 'Teach & earn · Android', href: '#', icon: './assets/tutor-192.png' },
+      { label: 'Parent App', sub: 'Find & book tutors · Web', href: '/parent/', icon: './assets/parent-192.png' },
+      { label: 'Tutor App', sub: 'Teach & earn · Web', href: '/tutor/', icon: './assets/tutor-192.png' },
     ],
     portals: [
       { role: 'admin', label: 'Admin Console', desc: 'Users, settings, wallet adjustments & payouts', subdomain: 'admin.tutehop.in', href: './portal.html?product=tutehop&portal=admin' },

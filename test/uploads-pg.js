@@ -10,7 +10,6 @@ const os = require('node:os');
 const { EventEmitter } = require('node:events');
 const { Pool } = require('pg');
 const { createIsolatedSchema } = require('./pg-helper');
-const { createUploader, resolveMode, readPgQuota } = require('../server/uploads');
 
 const PNG_BYTES = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex');
 const PDF_BYTES = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n', 'utf8');
@@ -35,15 +34,6 @@ function fakeRes() {
 (async () => {
   let pass = 0;
   const ok = (name) => { pass++; console.log('  ✓', name); };
-
-  // 1. Mode and quota validation.
-  assert.equal(resolveMode({ NODE_ENV: 'production', UPLOAD_STORAGE: 'pg' }), 'pg');
-  assert.throws(() => resolveMode({ NODE_ENV: 'production', UPLOAD_STORAGE: 'local' }), /disabled in production/);
-  assert.throws(() => resolveMode({ NODE_ENV: 'production', UPLOAD_STORAGE: 'postgres' }), /Unsupported UPLOAD_STORAGE/);
-  assert.throws(() => readPgQuota({ PG_UPLOAD_MAX_TOTAL_BYTES: '0' }), /positive integer/);
-  assert.throws(() => readPgQuota({ PG_UPLOAD_MAX_TOTAL_BYTES: '-10' }), /positive integer/);
-  assert.throws(() => readPgQuota({ PG_UPLOAD_MAX_TOTAL_BYTES: 'abc' }), /positive integer/);
-  ok('Mode resolution and PG_UPLOAD_MAX_TOTAL_BYTES validation fail closed');
 
   // 2. Test idempotency of 003_file_blobs.sql on original schema.pg.sql.
   const isoOrig = await createIsolatedSchema('t_pgup_orig_');
@@ -72,6 +62,16 @@ function fakeRes() {
   process.env.DISABLE_SETTINGS_LISTEN = '1';
   process.env.DISABLE_JOBS = '1';
   const db = require('../server/db');
+  const { createUploader, resolveMode, readPgQuota } = require('../server/uploads');
+
+  // 1. Mode and quota validation (now safely after DATABASE_URL is pinned to the isolated schema).
+  assert.equal(resolveMode({ NODE_ENV: 'production', UPLOAD_STORAGE: 'pg' }), 'pg');
+  assert.throws(() => resolveMode({ NODE_ENV: 'production', UPLOAD_STORAGE: 'local' }), /disabled in production/);
+  assert.throws(() => resolveMode({ NODE_ENV: 'production', UPLOAD_STORAGE: 'postgres' }), /Unsupported UPLOAD_STORAGE/);
+  assert.throws(() => readPgQuota({ PG_UPLOAD_MAX_TOTAL_BYTES: '0' }), /positive integer/);
+  assert.throws(() => readPgQuota({ PG_UPLOAD_MAX_TOTAL_BYTES: '-10' }), /positive integer/);
+  assert.throws(() => readPgQuota({ PG_UPLOAD_MAX_TOTAL_BYTES: 'abc' }), /positive integer/);
+  ok('Mode resolution and PG_UPLOAD_MAX_TOTAL_BYTES validation fail closed');
 
   try {
     await db.init({ seedDemo: false, listen: false });

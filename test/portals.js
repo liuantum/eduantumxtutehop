@@ -39,10 +39,23 @@ const { createIsolatedSchema } = require('./pg-helper');
   }
 
   try {
-    // 1. Verify API-only backend health contract.
-    const health = await fetch(origin + '/');
+    // 1. Verify health endpoint, home page, and all five role redirects.
+    const health = await fetch(origin + '/healthz');
     assert.equal(health.status, 200);
-    assert.deepEqual(await health.json(), { name: 'Tutehop API', status: 'ok', clients: ['parent', 'tutor'] });
+    assert.deepEqual(await health.json(), { status: 'ok' });
+    const home = await fetch(origin + '/');
+    assert.equal(home.status, 200);
+    assert.match(await home.text(), /Eduantum/i);
+    for (const role of ['parent', 'tutor']) {
+      const r = await fetch(origin + '/' + role + '/', { redirect: 'manual' });
+      assert.equal(r.status, 302);
+      assert.equal(r.headers.get('location'), '/tutehop/?portal=' + role);
+    }
+    for (const role of ['admin', 'staff', 'accounts']) {
+      const r = await fetch(origin + '/' + role + '/', { redirect: 'manual' });
+      assert.equal(r.status, 302);
+      assert.equal(r.headers.get('location'), '/portal.html?product=tutehop&portal=' + role);
+    }
 
     // 2. Verify real deployed-client role mappings (Cloudflare Pages web console + Flutter mobile apps).
     const webDir = path.join(__dirname, '..', 'eduantum-web');

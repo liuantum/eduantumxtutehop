@@ -59,10 +59,23 @@ const { createIsolatedSchema } = require('./pg-helper');
   }
 
   try {
-    // 1. API-only health endpoint (when public/ is absent).
-    const healthRes = await fetch(origin + '/');
+    // 1. Health endpoint and role redirects.
+    const healthRes = await fetch(origin + '/healthz');
     assert.equal(healthRes.status, 200);
-    assert.deepEqual(await healthRes.json(), { name: 'Tutehop API', status: 'ok', clients: ['parent', 'tutor'] });
+    assert.deepEqual(await healthRes.json(), { status: 'ok' });
+    const homeRes = await fetch(origin + '/');
+    assert.equal(homeRes.status, 200);
+    assert.match(await homeRes.text(), /Eduantum/i);
+    for (const role of ['parent', 'tutor']) {
+      const r = await fetch(origin + '/' + role + '/', { redirect: 'manual' });
+      assert.equal(r.status, 302);
+      assert.equal(r.headers.get('location'), '/tutehop/?portal=' + role);
+    }
+    for (const role of ['admin', 'staff', 'accounts']) {
+      const r = await fetch(origin + '/' + role + '/', { redirect: 'manual' });
+      assert.equal(r.status, 302);
+      assert.equal(r.headers.get('location'), '/portal.html?product=tutehop&portal=' + role);
+    }
 
     // 2. All 5 roles authenticate concurrently with isolated per-role cookies.
     const roles = ['parent', 'tutor', 'admin', 'staff', 'accounts'];
