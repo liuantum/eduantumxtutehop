@@ -12,7 +12,7 @@ npm test        # builds, then checks pages, links and redirects
 - `src/site.mjs`: company facts (email, address, founder), services, kinds of platform, audiences, FAQs, learning plans and redirects.
 - `src/pages.mjs`: the pages and their text.
 - `src/ui.mjs`: the text logo and the interface pieces used as illustrations.
-- `public/assets/`: styles, script, font, photo cutouts and app screens. Photos and app screens are copies of the ones in `tutehop-web/img/`.
+- `public/assets/`: styles, script, font, photo cutouts, app screens, and the logo mark (`mark.svg`) with the icons made from it. Photos and app screens are copies of the ones in `tutehop-web/img/`.
 
 ## Hosting
 

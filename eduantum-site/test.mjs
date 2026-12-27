@@ -34,6 +34,7 @@ try {
     const res = await get(u);
     assert.equal(res.status, 301); assert.equal(res.headers.get('location'), to);
   }
+  for (const u of ['/favicon.ico', '/site.webmanifest', ...JSON.parse(await (await get('/site.webmanifest')).text()).icons.map((i) => i.src)]) assert.equal((await get(u)).status, 200, u);
   assert.equal((await get('/about')).headers.get('location'), '/about/');
   assert.equal((await get('/nope/')).status, 404);
   for (const u of ['/..%2f..%2fpackage.json', '/.htaccess', '/%zz']) assert.ok((await get(u)).status >= 400, u);

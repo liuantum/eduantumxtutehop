@@ -1,5 +1,6 @@
 // Pieces of interface used as illustrations. They are drawn in HTML and filled with sample data.
 export const logo = (tag = 'span') => `<${tag} class="logo">eduantum<i>.</i></${tag}>`;
+export const mark = '<img class="bigmark" src="/assets/mark.svg" width="602" height="505" alt="">';
 const tick = '<svg class="tick" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10"/><path d="m5.8 10.4 2.9 2.8 5.6-6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 export const arrow = '<svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13M11 4.5 16.5 10 11 15.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 

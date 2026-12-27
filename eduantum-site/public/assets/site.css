@@ -136,3 +136,6 @@ footer{background:#fff;padding-top:clamp(56px,6vw,88px);overflow:hidden}.cols{di
 @media(max-width:860px){.who-list article{grid-template-columns:1fr}.sframe .browser{left:20px;top:40px}}
 @media(min-width:1000px){.aud{grid-template-columns:repeat(6,1fr)}.aud a{grid-column:span 2}.aud a:nth-child(n+4){grid-column:span 3;min-height:190px}.ideas-in{grid-template-columns:repeat(3,1fr)}}
 @media(min-width:921px){.stage .h2{left:1%;top:6%}}
+.cols .mark{width:76px;height:auto;margin-bottom:22px}
+.pstage:has(.bigmark)>.sun{display:none}.bigmark{width:min(82%,460px);height:auto;margin:auto}
+@media(max-width:920px){.pstage:has(.bigmark){height:auto;padding-block:24px 56px}.bigmark{width:min(64%,300px);margin:0}}

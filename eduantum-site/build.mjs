@@ -11,6 +11,8 @@ const out = path.join(root, 'dist');
 const version = async (f) => createHash('sha256').update(await readFile(path.join(root, 'public/assets', f))).digest('hex').slice(0, 8);
 const css = `/assets/site.css?v=${await version('site.css')}`;
 const js = `/assets/site.js?v=${await version('site.js')}`;
+const icon = async (f) => `/assets/${f}?v=${await version(f)}`;
+const icons = { svg: await icon('icon.svg'), png: await icon('icon-96.png'), apple: await icon('icon-180.png'), share: await icon('share.png') };
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const list = (items) => `<ul>${items.map(([h, t]) => `<li><a href="${h}">${t}</a></li>`).join('')}</ul>`;
 
@@ -30,9 +32,9 @@ const render = (p) => {
 <title>${esc(p.title)}</title>
 <meta name="description" content="${esc(p.description)}">
 ${p.noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${url}">`}
-<meta property="og:type" content="website"><meta property="og:site_name" content="${site.name}"><meta property="og:title" content="${esc(p.title)}"><meta property="og:description" content="${esc(p.description)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${site.origin}/assets/share.png"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="website"><meta property="og:site_name" content="${site.name}"><meta property="og:title" content="${esc(p.title)}"><meta property="og:description" content="${esc(p.description)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${site.origin}${icons.share}"><meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#ffffff">
-<link rel="icon" href="/assets/icon-96.png" type="image/png" sizes="96x96"><link rel="apple-touch-icon" href="/assets/icon-180.png">
+<link rel="icon" href="${icons.png}" type="image/png" sizes="96x96"><link rel="icon" href="${icons.svg}" type="image/svg+xml" sizes="any"><link rel="apple-touch-icon" href="${icons.apple}"><link rel="manifest" href="/site.webmanifest">
 <link rel="preload" href="/assets/host-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${css}">
 ${p.path === '/' ? `<script type="application/ld+json">${org}</script>` : ''}
@@ -42,7 +44,7 @@ ${p.path === '/' ? `<script type="application/ld+json">${org}</script>` : ''}
 <header class="top"><div class="wrap"><a class="home" href="/" aria-label="Eduantum, home">${logo()}</a><button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button><nav id="nav" aria-label="Main">${nav.map(([h, t]) => `<a href="${h}"${current === h ? ' aria-current="page"' : ''}>${t}</a>`).join('')}<a class="btn" href="/contact/"${current === '/contact/' ? ' aria-current="page"' : ''}>Start a project</a></nav></div></header>
 <main id="main">${p.body}</main>
 <footer><div class="wrap"><div class="cols">
-<p>EdTech platforms, apps and websites from Electronic City, Bengaluru.</p>
+<p><img class="mark" src="/assets/mark.svg" width="602" height="505" alt="" loading="lazy">EdTech platforms, apps and websites from Electronic City, Bengaluru.</p>
 <div><h2>Services</h2>${list(services.map((s) => [`/services/${s.slug}/`, s.name]))}<h2 style="margin-top:26px">Products</h2>${list([['/products/tutehop/', 'Tutehop'], ['/products/edvitta/', 'Edvitta']])}</div>
 <div><h2>Company</h2>${list([['/about/', 'About'], ['/process/', 'How we work'], ['/who-we-help/', 'Who we help'], ['/platforms/', 'What we build'], ['/learning/', 'Learning plans'], ['/faq/', 'Questions']])}</div>
 <div><h2>Contact</h2><ul><li><a href="mailto:${site.email}">${site.email}</a></li></ul><address>${site.address.join('<br>')}</address></div>

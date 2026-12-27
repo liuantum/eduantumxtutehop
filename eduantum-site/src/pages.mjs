@@ -1,5 +1,5 @@
 import { site as co, services, steps, generalFaqs, platforms, audiences, learning } from './site.mjs';
-import { arrow, phone, person, classesCard, readyCard, joinedCard, codeCard, chatCard, briefCard, feeCard, site, dashboard, mini } from './ui.mjs';
+import { arrow, mark, phone, person, classesCard, readyCard, joinedCard, codeCard, chatCard, briefCard, feeCard, site, dashboard, mini } from './ui.mjs';
 
 const btn = (href, text, cls = '') => `<a class="btn ${cls}" href="${href}">${text}${arrow}</a>`;
 const link = (href, text) => `<a class="link" href="${href}">${text}</a>`;
@@ -137,7 +137,7 @@ ${cta()}`,
   {
     path: '/about/', title: 'About Eduantum | EdTech company in Bengaluru',
     description: 'Eduantum Technologies is an EdTech company in Electronic City, Bengaluru, led by CEO and founder Amrutha Bindu M.',
-    body: `${head('We’re an EdTech company that builds for others and for itself', 'Eduantum Technologies is a startup in Electronic City, Bengaluru. We build education platforms for tutors, institutes and startups, and run products of our own.')}
+    body: `${head('We’re an EdTech company that builds for others and for itself', 'Eduantum Technologies is a startup in Electronic City, Bengaluru. We build education platforms for tutors, institutes and startups, and run products of our own.', { art: mark })}
 ${split('What we actually do', `<p class="lead">We build whatever a good learning experience needs: a mobile app, a website, a complete platform, or improvements to one you already have.</p><p>We begin with the people involved. A student wants to know what to do next, a parent wants to know it’s working, and a teacher wants less paperwork. We plan the first release around those needs, then design and build it.</p><p>We also work on our own ideas. <a href="/products/tutehop/">Tutehop</a>, our platform for booking tutors, is live, and <a href="/products/edvitta/">Edvitta</a> is in development.</p>`)}
 <section class="band grey"><div class="wrap"><div class="shead"><h2>What guides our work</h2></div>${points([
       ['Start with the learner', 'Ask what a student needs to do first, and what usually gets in the way. That gives the platform a clear purpose.'],
@@ -207,6 +207,6 @@ ${cta()}`,
   },
   {
     path: '/404.html', title: 'Page not found | Eduantum', description: 'This page could not be found.', noindex: true,
-    body: head('We can’t find that page', 'It may have moved when we rebuilt the site.', { extra: `<div class="acts">${btn('/', 'Go to the homepage')}${link('/contact/', 'Contact us')}</div>` }),
+    body: head('We can’t find that page', 'It may have moved when we rebuilt the site.', { art: mark, extra: `<div class="acts">${btn('/', 'Go to the homepage')}${link('/contact/', 'Contact us')}</div>` }),
   },
 ];
