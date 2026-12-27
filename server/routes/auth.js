@@ -10,7 +10,7 @@ const STAFF_ROLES = ['admin', 'staff', 'accounts'];
 
 const r = createRouter();
 const DUMMY_HASH = bcrypt.hashSync('timing-equaliser', 12);
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: Number(process.env.AUTH_RATE_LIMIT || 20), standardHeaders: true, legacyHeaders: false,
+const authLimiter = rateLimit({ ...require('../cache').store('auth'), windowMs: 15 * 60 * 1000, limit: Number(process.env.AUTH_RATE_LIMIT || 20), standardHeaders: true, legacyHeaders: false,
   message: { error: 'Too many attempts. Please try again in 15 minutes.' } });
 
 function publicUser(u) {
@@ -19,7 +19,7 @@ function publicUser(u) {
 }
 
 // ---------- Email OTP (login, email verification, password reset) ----------
-const otpLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false,
+const otpLimiter = rateLimit({ ...require('../cache').store('otp'), windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false,
   message: { error: 'Too many code requests. Please wait 15 minutes.' } });
 const hashCode = (email, code) => crypto.createHmac('sha256', db.LOCAL_SECRET).update(email + ':' + code).digest('hex');
 const PURPOSE_TEXT = { login: 'Your login code', verify: 'Verify your email', reset: 'Reset your password', mfa: 'Your Tutehop sign-in code' };
@@ -34,7 +34,7 @@ async function issueOtp(email, purpose) {
     await q.run('UPDATE otps SET used = 1 WHERE email = ? AND purpose = ? AND used = 0', email, purpose);
     await q.run('INSERT INTO otps(email, purpose, code_hash, expires_at) VALUES (?,?,?,?)', email, purpose, hashCode(email, code), Math.floor(Date.now() / 1000) + 600);
   });
-  const res = await mailer.sendMail(email, `${code} is your Tutehop code`, PURPOSE_TEXT[purpose],
+  const res = await mailer.sendMail(email, `Your Tutehop verification code`, PURPOSE_TEXT[purpose],
     `<p>Use this code to ${purpose === 'login' || purpose === 'mfa' ? 'log in' : purpose === 'verify' ? 'verify your email' : 'reset your password'}. It expires in 10 minutes.</p>
      <p style="font-size:30px;font-weight:800;letter-spacing:6px;color:#004743">${code}</p><p>Never share this code with anyone, including Tutehop staff.</p>`,
     { force: mailer.isConfigured() });
@@ -45,14 +45,19 @@ async function issueOtp(email, purpose) {
 }
 
 async function checkOtp(email, purpose, code) {
-  await tx(async () => {
+  const failure = await tx(async () => {
     const o = await q.get('SELECT * FROM otps WHERE email = ? AND purpose = ? AND used = 0 ORDER BY id DESC LIMIT 1 FOR UPDATE', email, purpose);
     if (!o || o.expires_at < Date.now() / 1000) throw bad('Code expired. Please request a new one.');
-    if (o.attempts >= 5) { await q.run('UPDATE otps SET used = 1 WHERE id = ?', o.id); throw bad('Too many wrong attempts. Request a new code.'); }
+    if (o.attempts >= 5) { await q.run('UPDATE otps SET used = 1 WHERE id = ?', o.id); return 'Too many wrong attempts. Request a new code.'; }
     const ok = crypto.timingSafeEqual(Buffer.from(o.code_hash), Buffer.from(hashCode(email, String(code || '').trim())));
-    if (!ok) { await q.run('UPDATE otps SET attempts = attempts + 1 WHERE id = ?', o.id); throw bad('Incorrect code'); }
+    if (!ok) {
+      const exhausted = o.attempts >= 4;
+      await q.run('UPDATE otps SET attempts = attempts + 1, used = ? WHERE id = ?', exhausted ? 1 : 0, o.id);
+      return exhausted ? 'Too many wrong attempts. Request a new code.' : 'Incorrect code';
+    }
     await q.run('UPDATE otps SET used = 1 WHERE id = ?', o.id);
   });
+  if (failure) throw bad(failure);
 }
 
 r.post('/otp/request', otpLimiter, async (req, res) => {

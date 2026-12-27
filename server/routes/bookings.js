@@ -115,6 +115,7 @@ r.post('/bookings', requireAuth('parent'), requireVerified, async (req, res) => 
   const childId = v.int(req.body.child_id, 'Child', { min: 1 });
   const { id, x } = await tx(async () => {
     if (!(await q.get('SELECT 1 FROM children WHERE id = ? AND parent_id = ?', childId, req.user.id))) throw bad('Select your child');
+    if (req.body.schedule_type === 'trial') await q.get('SELECT id FROM users WHERE id = ? FOR UPDATE', req.user.id);
     // Re-evaluate quote inside tx with FOR UPDATE on the coupon row to prevent limit overruns.
     const x = await quote(req, { lockCoupon: true });
     const info = await q.run(`INSERT INTO bookings(parent_id,tutor_id,child_id,category,mode,schedule_type,start_date,end_date,days,time,duration_min,
