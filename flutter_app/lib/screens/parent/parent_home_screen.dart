@@ -108,7 +108,7 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
                     child: Card(
                       child: ListTile(
                         title: Text('${b['tutor_name'] ?? 'Tutor'} · ${widget.auth.categoryName(b['category']?.toString() ?? '')}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text('${b['mode'] ?? ''} · ${formatRs(b['total_amount'] ?? 0)}'),
+                        subtitle: Text('${modeLabel(b['mode'])} · ${formatRs(b['amount'] ?? 0)}'),
                         trailing: StatusBadge(b['status']?.toString() ?? ''),
                         onTap: () => Navigator.push(
                           context,

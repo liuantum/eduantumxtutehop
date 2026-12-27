@@ -42,6 +42,52 @@ function rzpAuth() {
   return 'Basic ' + Buffer.from(`${getSetting('razorpay_key_id', '')}:${getSecret('razorpay_key_secret')}`).toString('base64');
 }
 
+// Calls the Razorpay API. Throws on network errors, timeouts and error responses.
+async function rzp(path, body) {
+  const resp = await fetch('https://api.razorpay.com/v1' + path, { method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(12000),
+    headers: { Authorization: rzpAuth(), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const j = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw Object.assign(new Error(`Razorpay HTTP ${resp.status}: ${j?.error?.description || 'unknown error'}`), { rzpStatus: resp.status });
+  return j;
+}
+
+// Makes sure the money for one payment is really captured (authorised payments are refunded by Razorpay if they are
+// never captured), then credits the wallet once. Returns true when the wallet has the money.
+async function confirmPayment(orderId, paymentId) {
+  const o = await q.get('SELECT amount, status FROM payment_orders WHERE order_id = ?', orderId);
+  if (!o) return false;
+  if (o.status === 'paid') return true;
+  const path = '/payments/' + encodeURIComponent(paymentId);
+  let p = await rzp(path);
+  if (p.order_id !== orderId || Number(p.amount) !== o.amount || p.currency !== 'INR') return false;
+  if (p.status === 'authorized') {
+    // A capture can fail because Razorpay captured the payment itself in the meantime, so look at it again.
+    p = await rzp(path + '/capture', { amount: o.amount, currency: 'INR' }).catch(() => rzp(path));
+  }
+  if (p.status !== 'captured') return false;
+  await creditOrder(orderId, paymentId);
+  return true;
+}
+
+// Daily job: looks up recent unpaid orders at Razorpay and credits the ones that were paid after all.
+async function reconcileOrders() {
+  if (!gatewayOn()) return;
+  let failed = 0;
+  for (const o of await q.all("SELECT order_id FROM payment_orders WHERE status = 'created' AND created_at > unixepoch() - 4 * 86400 ORDER BY id LIMIT 200")) {
+    try {
+      const { items = [] } = await rzp(`/orders/${encodeURIComponent(o.order_id)}/payments`);
+      const paid = items.find((p) => ['captured', 'authorized'].includes(p.status));
+      if (paid && await confirmPayment(o.order_id, paid.id)) console.log(`[tutehop] late online payment credited for order ${o.order_id}`);
+    } catch (e) {
+      // Razorpay doesn't know the order, e.g. it was made with test keys before going live. Trying again won't help.
+      if ([400, 404].includes(e.rzpStatus)) continue;
+      failed++;
+      console.error('[tutehop] payment check failed:', o.order_id, e.message);
+    }
+  }
+  if (failed) throw new Error(`${failed} orders could not be checked`);
+}
+
 async function creditOrder(orderId, paymentId) {
   return tx(async () => {
     const o = await q.get('SELECT * FROM payment_orders WHERE order_id = ? FOR UPDATE', orderId);
@@ -56,10 +102,13 @@ async function creditOrder(orderId, paymentId) {
 r.post('/wallet/order', requireAuth('parent', 'tutor'), async (req, res) => {
   if (!gatewayOn()) throw bad('Online payments are not enabled yet. Please use the UPI QR payment.');
   const amount = v.rupees(req.body.amount, 'Amount', { min: 10, max: 100000 });
-  const resp = await fetch('https://api.razorpay.com/v1/orders', { method: 'POST', headers: { Authorization: rzpAuth(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ amount, currency: 'INR', receipt: `w${req.user.id}-${Date.now()}`, notes: { user_id: String(req.user.id) } }) });
-  const j = await resp.json();
-  if (!resp.ok) throw bad('Payment gateway error. Please try again.');
+  let j;
+  try {
+    j = await rzp('/orders', { amount, currency: 'INR', receipt: `w${req.user.id}-${Date.now()}`, notes: { user_id: String(req.user.id) } });
+  } catch (e) {
+    console.error('[tutehop] could not create payment order:', e.message);
+    throw bad('Payment gateway error. Please try again.');
+  }
   await q.run('INSERT INTO payment_orders(user_id, provider, order_id, amount) VALUES (?,?,?,?)', req.user.id, 'razorpay', j.id, amount);
   res.json({ key_id: getSetting('razorpay_key_id', ''), order_id: j.id, amount, name: req.user.name, email: req.user.email, phone: req.user.phone });
 });
@@ -74,9 +123,10 @@ r.post('/wallet/order/verify', requireAuth('parent', 'tutor'), async (req, res) 
   if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) throw bad('Payment could not be verified');
   const o = await q.get('SELECT user_id FROM payment_orders WHERE order_id = ?', orderId);
   if (!o || o.user_id !== req.user.id) throw bad('Unknown order');
-  await creditOrder(orderId, paymentId);
-  await audit(req, 'wallet_topup_online', `user:${req.user.id}`, { orderId });
-  res.json({ ok: true, balance: (await q.get('SELECT wallet_balance FROM users WHERE id = ?', req.user.id)).wallet_balance });
+  // If Razorpay can't be reached or has not captured the money yet, the webhook or the daily check credits it later.
+  const credited = await confirmPayment(orderId, paymentId).catch((e) => { console.error('[tutehop] payment confirmation:', e.message); return false; });
+  await audit(req, 'wallet_topup_online', `user:${req.user.id}`, { orderId, credited });
+  res.json({ ok: true, pending: !credited, balance: (await q.get('SELECT wallet_balance FROM users WHERE id = ?', req.user.id)).wallet_balance });
 });
 
 // Server-to-server webhook (backup in case the browser closes before verify). Raw body is required for the signature.
@@ -92,6 +142,11 @@ r.post('/payments/razorpay/webhook', express.raw({ type: '*/*', limit: '200kb' }
     const o = p?.order_id && await q.get('SELECT amount FROM payment_orders WHERE order_id = ?', p.order_id);
     // Credit only the amount we created the order for, and only when Razorpay reports that exact amount in INR.
     if (o && Number(p.amount) === o.amount && (p.currency || 'INR') === 'INR') await creditOrder(p.order_id, String(p.id).slice(0, 60));
+  }
+  // Not captured yet (the Razorpay account uses manual capture): capture it now. An error makes Razorpay send the event again.
+  if (ev.event === 'payment.authorized') {
+    const p = ev.payload?.payment?.entity;
+    if (p?.order_id && p.id && gatewayOn()) await confirmPayment(String(p.order_id), String(p.id));
   }
   res.json({ ok: true });
 });
@@ -197,3 +252,4 @@ r.post('/my-ads', requireAuth('parent', 'tutor'), upload.single('image'), async 
 
 module.exports = r;
 module.exports.creditOrder = creditOrder;
+module.exports.reconcileOrders = reconcileOrders;

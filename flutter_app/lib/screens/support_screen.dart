@@ -152,11 +152,111 @@ class _SupportScreenState extends State<SupportScreen> {
                           title: Text(t['subject']?.toString() ?? 'Ticket', style: const TextStyle(fontWeight: FontWeight.w700)),
                           subtitle: Text('${t['category'] ?? ''} · ${formatDateTime(t['created_at'])}'),
                           trailing: StatusBadge(t['status']?.toString() ?? 'open'),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => TicketScreen(auth: widget.auth, ticketId: (t['id'] as num).toInt())),
+                          ).then((_) => _load()),
                         ),
                       );
                     },
                   ),
                 ),
+    );
+  }
+}
+
+/// One help ticket with the replies from support.
+class TicketScreen extends StatefulWidget {
+  final AuthState auth;
+  final int ticketId;
+
+  const TicketScreen({super.key, required this.auth, required this.ticketId});
+
+  @override
+  State<TicketScreen> createState() => _TicketScreenState();
+}
+
+class _TicketScreenState extends State<TicketScreen> {
+  Map<String, dynamic>? _ticket;
+  List<Map<String, dynamic>> _messages = [];
+  final _ctrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final res = await widget.auth.api.get('/tickets/${widget.ticketId}');
+      if (!mounted) return;
+      setState(() {
+        _ticket = res['ticket'] as Map<String, dynamic>;
+        _messages = List<Map<String, dynamic>>.from(res['messages'] ?? []);
+      });
+    } catch (e) {
+      if (mounted) showSnack(context, e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _reply() async {
+    final text = _ctrl.text.trim();
+    if (text.isEmpty) return;
+    try {
+      await widget.auth.api.post('/tickets/${widget.ticketId}/reply', {'body': text});
+      _ctrl.clear();
+      _load();
+    } catch (e) {
+      if (mounted) showSnack(context, e.toString(), isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _ticket;
+    return Scaffold(
+      appBar: AppBar(title: Text(t?['subject']?.toString() ?? 'Ticket')),
+      body: t == null
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      for (final m in _messages)
+                        Card(
+                          child: ListTile(
+                            title: Text(m['body']?.toString() ?? ''),
+                            subtitle: Text('${m['author']} · ${formatDateTime(m['created_at'])}'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (t['status'] != 'closed')
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          Expanded(child: TextField(controller: _ctrl, decoration: const InputDecoration(hintText: 'Reply...'), onSubmitted: (_) => _reply())),
+                          const SizedBox(width: 8),
+                          IconButton.filled(onPressed: _reply, tooltip: 'Send reply', icon: const Icon(Icons.send)),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }

@@ -43,3 +43,8 @@ String titleStatus(String? s) {
   if (s == null || s.isEmpty) return '';
   return s.replaceAll('_', ' ');
 }
+
+String modeLabel(Object? mode) => mode == 'offline' ? 'At home' : 'Online';
+
+/// Today's date in India as YYYY-MM-DD. The server schedules every class in India time.
+String todayIST() => DateFormat('yyyy-MM-dd').format(DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30)));

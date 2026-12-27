@@ -271,8 +271,11 @@ r.post('/bookings/:id/cancel', requireAuth('parent', 'tutor'), async (req, res) 
     const remaining = b.status === 'requested' ? total
       : (await q.get("SELECT COUNT(*) n FROM sessions WHERE booking_id=? AND status='scheduled'", b.id)).n;
     await q.run("UPDATE sessions SET status='cancelled' WHERE booking_id=? AND status='scheduled'", b.id);
-    const done = (await q.get("SELECT COUNT(*) n FROM sessions WHERE booking_id=? AND status IN ('completed','in_progress','on_the_way')", b.id)).n;
-    await q.run('UPDATE bookings SET status=? WHERE id=?', done > 0 ? 'completed' : 'cancelled', b.id);
+    // A class that is already under way is not refunded. The booking stays open until the tutor finishes that class,
+    // so the tutor can still complete it and be paid; it then closes by itself.
+    const n = await q.get(`SELECT COUNT(*) FILTER (WHERE status IN ('in_progress','on_the_way')) live, COUNT(*) FILTER (WHERE status = 'completed') done
+      FROM sessions WHERE booking_id = ?`, b.id);
+    await q.run('UPDATE bookings SET status=? WHERE id=?', n.live > 0 ? 'accepted' : n.done > 0 ? 'completed' : 'cancelled', b.id);
     const amt = Math.floor((b.amount * remaining) / total);
     if (amt > 0) await walletMove(b.parent_id, 'credit', amt, `Refund: booking #${b.id} cancelled (${remaining} sessions)`, `booking:${b.id}`);
     return { b, refund: amt };

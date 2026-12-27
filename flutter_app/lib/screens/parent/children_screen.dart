@@ -62,7 +62,7 @@ class _ChildrenScreenState extends State<ChildrenScreen> {
       await widget.auth.api.post('/children', {
         'name': nameCtrl.text.trim(),
         'grade': classCtrl.text.trim(),
-        'age': int.tryParse(ageCtrl.text.trim()) ?? 10,
+        'age': int.tryParse(ageCtrl.text.trim()),
       });
       if (mounted) showSnack(context, 'Child added');
       _load();
@@ -102,7 +102,7 @@ class _ChildrenScreenState extends State<ChildrenScreen> {
                     return Card(
                       child: ListTile(
                         title: Text(c['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text('Class ${c['grade'] ?? ''} · Age ${c['age'] ?? ''}'),
+                        subtitle: Text([if (c['grade'] != null) c['grade'], if (c['age'] != null) 'Age ${c['age']}'].join(' · ')),
                         trailing: IconButton(
                           icon: const Icon(Icons.delete_outline),
                           onPressed: () => _remove((c['id'] as num).toInt()),

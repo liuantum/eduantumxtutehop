@@ -1,0 +1,45 @@
+# Daily database backup. This file belongs in a separate PRIVATE repository, as .github/workflows/backup.yml:
+# files that a workflow saves in a public repository can be downloaded by anyone with a GitHub account.
+# Secrets the private repository needs: DATABASE_URL (from Neon) and BACKUP_PASSPHRASE (a long passphrase that is
+# also kept somewhere safe outside GitHub; without it no backup can be opened).
+name: Database backup
+on:
+  schedule:
+    - cron: '40 20 * * *' # 2:10 AM India time
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_PASSWORD: restore
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: liuantum/eduantumxtutehop
+          persist-credentials: false
+      - run: scripts/backup-db.sh tutehop.dump.gpg
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - name: Check that the backup can be restored
+        run: |
+          psql "$SERVER/postgres" -c 'CREATE DATABASE restored'
+          DATABASE_URL="$SERVER/restored" scripts/restore-db.sh tutehop.dump.gpg
+          test "$(psql "$SERVER/restored" -Atc 'SELECT count(*) FROM users')" -gt 0
+        env:
+          SERVER: postgresql://postgres:restore@127.0.0.1:5432
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tutehop-database
+          path: tutehop.dump.gpg
+          retention-days: 30
+          if-no-files-found: error
