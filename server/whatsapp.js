@@ -4,7 +4,7 @@
 // (default name "tutehop_alert", category Utility) whose body is a single variable, for example:
 //   "Tutehop: {{1}}"
 // Every alert fills {{1}} with the notification text. Never blocks or fails the request that triggered it.
-const { q, getSetting, getSecret, flag } = require('./db');
+const { q, assertNotInTx, getSetting, getSecret, flag } = require('./db');
 
 const isConfigured = () => !!(getSetting('whatsapp_phone_number_id', '') && getSecret('whatsapp_token'));
 const enabled = () => flag('whatsapp_enabled') && isConfigured();
@@ -14,6 +14,7 @@ const clean = (t) => String(t).replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ')
 const toE164 = (phone) => { const d = String(phone || '').replace(/\D/g, ''); return d.length === 10 ? '91' + d : d.length === 12 && d.startsWith('91') ? d : null; };
 
 async function sendText(phone, text, { force = false } = {}) {
+  assertNotInTx('WhatsApp HTTP fetch');
   const to = toE164(phone);
   if (!to) return { error: 'Invalid phone number' };
   if (!force && !enabled()) return { skipped: true };
@@ -31,16 +32,16 @@ async function sendText(phone, text, { force = false } = {}) {
         template: { name: template, language: { code: lang }, components: [{ type: 'body', parameters: [{ type: 'text', text: clean(text) }] }] } }),
       signal: AbortSignal.timeout(10000),
     });
-    if (!res.ok) { const j = await res.json().catch(() => ({})); const err = j.error?.message || `HTTP ${res.status}`; log('failed', err); return { error: err }; }
-    log('sent'); return { sent: true };
-  } catch (e) { log('failed', e.message); return { error: e.message }; }
+    if (!res.ok) { const j = await res.json().catch(() => ({})); const err = j.error?.message || `HTTP ${res.status}`; await log('failed', err); return { error: err }; }
+    await log('sent'); return { sent: true };
+  } catch (e) { await log('failed', e.message); return { error: e.message }; }
 }
 
 // Called from notify(). Sends only "important" alerts unless the admin chose to send everything.
-function notifyWhatsApp(userId, text, important) {
+async function notifyWhatsApp(userId, text, important) {
   if (!enabled()) return;
   if (!important && flag('whatsapp_important_only', '1')) return;
-  const u = q.get("SELECT phone, whatsapp_alerts, status FROM users WHERE id = ?", userId);
+  const u = await q.get("SELECT phone, whatsapp_alerts, status FROM users WHERE id = ?", userId);
   if (!u || !u.whatsapp_alerts || u.status !== 'active') return;
   setImmediate(() => sendText(u.phone, text).catch(() => {}));
 }

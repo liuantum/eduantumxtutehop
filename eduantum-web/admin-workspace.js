@@ -5,7 +5,8 @@ const esc = (s) =>
 const rs = (paise) => '₹' + (Number(paise || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
 export function createAdminClient(product, role) {
-  const apiBase = (product.apiBase || SITE.defaultApiBase).replace(/\/+$/, '');
+  const configured = (typeof window !== 'undefined' && window.EDUANTUM_API_BASE) || product.apiBase || '';
+  const apiBase = String(configured).replace(/\/+$/, '');
   const headers = (json = false) => ({
     'X-Requested-With': 'tutehop',
     'X-Tutehop-App': role,

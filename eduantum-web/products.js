@@ -41,7 +41,9 @@ export const PRODUCTS = [
     accent: '#2B4EFF',
     accentSoft: '#EEF2FF',
     website: 'https://tutehop.in',
-    apiBase: 'https://tutehop-api.onrender.com',
+    // Empty string uses same-origin `/api` (recommended with a Vercel rewrite proxy to Render).
+    // Override with `window.EDUANTUM_API_BASE` only when using explicit cross-origin CORS + ALLOWED_ORIGINS.
+    apiBase: '',
     stats: [
       { value: '3 km', label: 'Home radius' },
       { value: '4-digit', label: 'OTP start code' },

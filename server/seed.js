@@ -29,36 +29,51 @@ const DEFAULTS = {
 const PACKAGES = [['Starter: 8 classes', 8, 30, 5, '2 classes a week for a month'], ['Monthly: 12 classes', 12, 30, 8, '3 classes a week'],
   ['Pro: 20 classes', 20, 30, 12, '5 classes a week, best value'], ['Quarterly: 60 classes', 60, 90, 18, '3 months of 5 classes a week']];
 
-function seedBase() {
-  if (!q.get('SELECT 1 FROM packages')) for (const p of PACKAGES) q.run('INSERT INTO packages(name,sessions,validity_days,discount_percent,description) VALUES (?,?,?,?,?)', ...p);
-  for (const c of CATEGORIES) q.run('INSERT OR IGNORE INTO categories(slug,name,grp,icon) VALUES (?,?,?,?)', ...c);
-  for (const [k, v] of Object.entries(DEFAULTS)) if (getSetting(k) === undefined) setSetting(k, v);
-  if (!q.get("SELECT 1 FROM users WHERE role='admin'")) {
+async function seedBase() {
+  if (!(await q.get('SELECT 1 FROM packages LIMIT 1'))) {
+    for (const p of PACKAGES) await q.run('INSERT INTO packages(name,sessions,validity_days,discount_percent,description) VALUES (?,?,?,?,?)', ...p);
+  }
+  for (const c of CATEGORIES) await q.run('INSERT INTO categories(slug,name,grp,icon) VALUES (?,?,?,?) ON CONFLICT DO NOTHING', ...c);
+  for (const [k, v] of Object.entries(DEFAULTS)) if (getSetting(k) === undefined) await setSetting(k, v);
+  if (!(await q.get("SELECT 1 FROM users WHERE role='admin' LIMIT 1"))) {
     const email = (process.env.ADMIN_EMAIL || 'admin@eduantum.local').toLowerCase();
+    const isProd = process.env.NODE_ENV === 'production';
+    if (isProd && process.env.ADMIN_PASSWORD === 'Admin@12345') {
+      throw new Error('Refusing to create production admin with the default development password');
+    }
     // In production a known default password is never used: set ADMIN_PASSWORD, or a random one is generated and printed once.
-    const pw = process.env.ADMIN_PASSWORD || (process.env.NODE_ENV === 'production' ? require('crypto').randomBytes(12).toString('base64url') + '9a' : 'Admin@12345');
-    q.run("INSERT INTO users(role,name,email,phone,password_hash,referral_code) VALUES ('admin','Eduantum Admin',?,?,?,?)",
-      email, process.env.ADMIN_PHONE || '9000000000', bcrypt.hashSync(pw, 12), 'ADMIN' + randomCode(4));
-    console.log(`[tutehop] Admin account created: ${email} / ${process.env.ADMIN_PASSWORD ? '(from ADMIN_PASSWORD)' : pw}  <- change this password after first login`);
+    const pw = process.env.ADMIN_PASSWORD || (isProd ? require('crypto').randomBytes(12).toString('base64url') + '9a' : 'Admin@12345');
+    const info = await q.run(
+      "INSERT INTO users(role,name,email,phone,password_hash,referral_code) VALUES ('admin','Eduantum Admin',?,?,?,?) ON CONFLICT DO NOTHING RETURNING id",
+      email, process.env.ADMIN_PHONE || '9000000000', bcrypt.hashSync(pw, 12), 'ADMIN' + randomCode(4)
+    );
+    if (info.lastInsertRowid) {
+      console.log(`[tutehop] Admin account created: ${email} / ${process.env.ADMIN_PASSWORD ? '(from ADMIN_PASSWORD)' : pw}  <- change this password after first login`);
+    }
   }
 }
 
 // Demo data around Koramangala, Bengaluru, so the 3 km search shows results straight away.
-function seedDemo() {
-  if (q.get("SELECT 1 FROM users WHERE email='parent@demo.in'")) return console.log('[tutehop] Demo data already present');
+async function seedDemo() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Refusing to seed demo data in production');
+  }
+  if (await q.get("SELECT 1 FROM users WHERE email='parent@demo.in'")) return console.log('[tutehop] Demo data already present');
   const hash = bcrypt.hashSync('Demo@1234', 10);
-  const add = (role, name, email, phone, extra = {}) => {
-    const id = Number(q.run('INSERT INTO users(role,name,email,phone,password_hash,referral_code,wallet_balance,staff_permissions,email_verified) VALUES (?,?,?,?,?,?,?,?,1)',
-      role, name, email, phone, hash, randomCode(8), extra.wallet || 0, extra.perms ? JSON.stringify(extra.perms) : null).lastInsertRowid);
-    return id;
+  const add = async (role, name, email, phone, extra = {}) => {
+    const res = await q.run(
+      'INSERT INTO users(role,name,email,phone,password_hash,referral_code,wallet_balance,staff_permissions,email_verified) VALUES (?,?,?,?,?,?,?,?,1) RETURNING id',
+      role, name, email, phone, hash, randomCode(8), extra.wallet || 0, extra.perms ? JSON.stringify(extra.perms) : null
+    );
+    return Number(res.lastInsertRowid);
   };
-  setSetting('demo_payments_enabled', '1'); // demo installs can top up instantly for testing
-  const parent = add('parent', 'Priya Sharma', 'parent@demo.in', '9876500001', { wallet: 500000 });
-  add('parent', 'Rahul Menon', 'parent2@demo.in', '9876500002', { wallet: 300000 });
-  add('accounts', 'Neha (Accounts)', 'accounts@demo.in', '9876500008');
-  add('staff', 'Asha (Support)', 'staff@demo.in', '9876500009', { perms: ['tickets', 'kyc', 'sos', 'bookings'] });
-  q.run('INSERT INTO children(parent_id,name,grade,age) VALUES (?,?,?,?)', parent, 'Aarav', 'Class 5', 10);
-  q.run('INSERT INTO children(parent_id,name,grade,age) VALUES (?,?,?,?)', parent, 'Diya', 'UKG', 5);
+  await setSetting('demo_payments_enabled', '1'); // demo installs can top up instantly for testing
+  const parent = await add('parent', 'Priya Sharma', 'parent@demo.in', '9876500001', { wallet: 500000 });
+  await add('parent', 'Rahul Menon', 'parent2@demo.in', '9876500002', { wallet: 300000 });
+  await add('accounts', 'Neha (Accounts)', 'accounts@demo.in', '9876500008');
+  await add('staff', 'Asha (Support)', 'staff@demo.in', '9876500009', { perms: ['tickets', 'kyc', 'sos', 'bookings'] });
+  await q.run('INSERT INTO children(parent_id,name,grade,age) VALUES (?,?,?,?)', parent, 'Aarav', 'Class 5', 10);
+  await q.run('INSERT INTO children(parent_id,name,grade,age) VALUES (?,?,?,?)', parent, 'Diya', 'UKG', 5);
   const tutors = [
     ['Meera Iyer', 'tutor@demo.in', '9876500011', ['maths', 'science', 'abacus'], 35000, 'both', 12.9352, 77.6245, 'female', 'M.Sc Mathematics', 6],
     ['Arjun Rao', 'tutor2@demo.in', '9876500012', ['guitar', 'keyboard', 'singing'], 50000, 'both', 12.9279, 77.6271, 'male', 'Trinity Grade 8', 9],
@@ -67,23 +82,23 @@ function seedDemo() {
     ['Vikram Shetty', 'tutor5@demo.in', '9876500015', ['english', 'spoken-english', 'coding'], 40000, 'online', 12.97, 77.64, 'male', 'B.Tech', 5],
   ];
   for (const [index, [name, email, phone, cats, rate, mode, lat, lng, gender, qual, exp]] of tutors.entries()) {
-    const id = add('tutor', name, email, phone);
-    q.run(`INSERT INTO tutor_profiles(user_id,bio,categories,experience_years,qualification,rate_per_session,mode,gender,lat,lng,address,available,kyc_status,police_verification,rating_sum,rating_count)
+    const id = await add('tutor', name, email, phone);
+    await q.run(`INSERT INTO tutor_profiles(user_id,bio,categories,experience_years,qualification,rate_per_session,mode,gender,lat,lng,address,available,kyc_status,police_verification,rating_sum,rating_count)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,1,'approved',1,?,?)`, id, `Friendly and patient ${qual} with ${exp} years of teaching children.`,
       JSON.stringify(cats), exp, qual, rate, mode, gender, lat, lng, 'Koramangala, Bengaluru', 9 + index, 2);
-    q.run("UPDATE tutor_profiles SET demo_portrait = ?, background_check = ?, offers_trial = 1, trial_fee = ? WHERE user_id = ?", index < 5 ? index : null, index % 2 ? 'in_progress' : 'clear', index % 3 === 1 ? 9900 : 0, id);
+    await q.run("UPDATE tutor_profiles SET demo_portrait = ?, background_check = ?, offers_trial = 1, trial_fee = ? WHERE user_id = ?", index < 5 ? index : null, index % 2 ? 'in_progress' : 'clear', index % 3 === 1 ? 9900 : 0, id);
   }
-  const pending = add('tutor', 'Nikhil Joshi', 'newtutor@demo.in', '9876500016');
-  q.run(`INSERT INTO tutor_profiles(user_id,categories,lat,lng,address,kyc_status) VALUES (?,?,?,?,?,'not_submitted')`, pending, '["chess"]', 12.93, 77.62, 'HSR Layout, Bengaluru');
-  q.run("INSERT OR IGNORE INTO coupons(code,type,value,max_discount,min_amount) VALUES ('WELCOME20','percent',20,50000,50000)");
-  q.run("INSERT OR IGNORE INTO coupons(code,type,value,min_amount,per_user_limit) VALUES ('FLAT100','flat',10000,100000,3)");
+  const pending = await add('tutor', 'Nikhil Joshi', 'newtutor@demo.in', '9876500016');
+  await q.run(`INSERT INTO tutor_profiles(user_id,categories,lat,lng,address,kyc_status) VALUES (?,?,?,?,?,'not_submitted')`, pending, '["chess"]', 12.93, 77.62, 'HSR Layout, Bengaluru');
+  await q.run("INSERT INTO coupons(code,type,value,max_discount,min_amount) VALUES ('WELCOME20','percent',20,50000,50000) ON CONFLICT DO NOTHING");
+  await q.run("INSERT INTO coupons(code,type,value,min_amount,per_user_limit) VALUES ('FLAT100','flat',10000,100000,3) ON CONFLICT DO NOTHING");
   const now = Math.floor(Date.now() / 1000);
-  q.run(`INSERT INTO ads(title,body,link,placement,days,price,status,starts_at,ends_at) VALUES
+  await q.run(`INSERT INTO ads(title,body,link,placement,days,price,status,starts_at,ends_at) VALUES
     ('Summer Art Camp 🎨','10-day creative camp for ages 6-12 in Koramangala. Early-bird 30% off!','https://example.com','home',30,0,'active',?,?),
     ('Little Einstein Science Kits','Hands-on science kits delivered home. Use code THP10.','https://example.com','dashboard',30,0,'active',?,?),
     ('Prestige Apartments Dance Batch','Weekend Bharatanatyam batch starting soon in your society.','https://example.com','community',30,0,'active',?,?)`,
     now, now + 30 * 86400, now, now + 30 * 86400, now, now + 30 * 86400);
-  q.run(`INSERT INTO community_groups(creator_id,name,apartment,category,grade,description,fee,max_members,schedule,lat,lng)
+  await q.run(`INSERT INTO community_groups(creator_id,name,apartment,category,grade,description,fee,max_members,schedule,lat,lng)
     VALUES (?,?,?,?,?,?,?,?,?,?,?)`, parent, 'Class 5 Maths Batch', 'Prestige Acropolis, Koramangala', 'maths', 'Class 5',
     'Small batch for Class 5 kids in our apartment. Clubhouse, Mon/Wed/Fri 5-6 PM.', 150000, 8, 'Mon, Wed, Fri 5-6 PM', 12.9345, 77.6230);
   void otp4;
@@ -92,6 +107,8 @@ function seedDemo() {
 
 module.exports = { seedBase, seedDemo };
 if (require.main === module) {
-  seedBase();
-  if (process.argv.includes('--demo')) seedDemo();
+  const db = require('./db');
+  db.init({ seedDemo: process.argv.includes('--demo'), listen: false })
+    .then(() => db.close())
+    .catch((e) => { console.error(e); process.exit(1); });
 }

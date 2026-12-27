@@ -1,5 +1,10 @@
-# Render Blueprint for Tutehop API + Socket.IO (Free tier)
+# Render Blueprint for Tutehop API + Socket.IO (Free tier, API-only)
 # Docs: https://render.com/docs/blueprint-spec
+# NOTE:
+# - PostgreSQL 17 + PostGIS must be provisioned separately (e.g. Neon) with migrations applied via boot init().
+# - Durable uploads default to UPLOAD_STORAGE=pg (PostgreSQL BYTEA in file_blobs with a conservative 200 MiB cap).
+#   Switch to UPLOAD_STORAGE=s3 with a private bucket when scaling beyond free DB storage.
+# - Redis is not used by this codebase and has been omitted; add it only when scaling beyond 1 instance.
 services:
   - type: web
     name: tutehop-api
@@ -27,5 +32,16 @@ services:
         value: "9000000000"
       - key: DATABASE_URL
         sync: false
-      - key: REDIS_URL
-        sync: false
+      - key: DATABASE_SSL
+        value: "1"
+      - key: PG_POOL_MAX
+        value: "5"
+      - key: DISABLE_SETTINGS_LISTEN
+        value: "1"
+      # Prevents 30-min polling from waking Neon Free compute unnecessarily (100 CU-hours/mo budget).
+      - key: DISABLE_JOBS
+        value: "1"
+      - key: UPLOAD_STORAGE
+        value: pg
+      - key: PG_UPLOAD_MAX_TOTAL_BYTES
+        value: "209715200"

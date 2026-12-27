@@ -7,9 +7,10 @@
     "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server/index.js",
     "dev": "SEED_DEMO=1 node --disable-warning=ExperimentalWarning --watch server/index.js",
     "seed:demo": "node --disable-warning=ExperimentalWarning server/seed.js --demo",
-    "test": "node --disable-warning=ExperimentalWarning test/migration.js && node --disable-warning=ExperimentalWarning test/portals.js && node --disable-warning=ExperimentalWarning test/smoke.js"
+    "test": "node --disable-warning=ExperimentalWarning test/uploads.js && node --disable-warning=ExperimentalWarning test/uploads-s3-real.js && node --disable-warning=ExperimentalWarning test/uploads-pg.js && node --disable-warning=ExperimentalWarning test/cf-pages-proxy.js && node --disable-warning=ExperimentalWarning test/migration.js && node --disable-warning=ExperimentalWarning test/reconcile.js && node --disable-warning=ExperimentalWarning test/production-seed.js && node --disable-warning=ExperimentalWarning test/api-contract.js && node --disable-warning=ExperimentalWarning test/frontend-contract.js && node --disable-warning=ExperimentalWarning test/portals.js && node --disable-warning=ExperimentalWarning test/smoke.js && node --disable-warning=ExperimentalWarning test/concurrency.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
     "bcryptjs": "^3.0.3",
     "cookie": "^0.7.2",
     "cookie-parser": "^1.4.7",

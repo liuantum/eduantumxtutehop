@@ -1,15 +1,14 @@
 'use strict';
-const express = require('express');
 const { q, getSetting, flag } = require('../db');
-const { v, bad, notFound, requireAuth, requireVerified, audit, distanceKm, tutorDistanceKm } = require('../lib');
+const { createRouter, v, bad, notFound, requireAuth, requireVerified, audit, tutorDistanceKm } = require('../lib');
 const { upload, saveFile } = require('../uploads');
 
-const r = express.Router();
+const r = createRouter();
 const KYC_TYPES = ['aadhaar_front', 'aadhaar_back', 'pan', 'photo', 'qualification', 'police_verification', 'address_proof'];
 const REQUIRED_KYC = ['aadhaar_front', 'aadhaar_back', 'pan', 'photo'];
 
 // ---------- Public: categories & tutor search ----------
-r.get('/categories', (_req, res) => res.json({ items: q.all('SELECT * FROM categories ORDER BY grp, name') }));
+r.get('/categories', async (_req, res) => res.json({ items: await q.all('SELECT * FROM categories ORDER BY grp, name') }));
 
 function tutorCard(t, from) {
   const cats = JSON.parse(t.categories);
@@ -28,13 +27,16 @@ function tutorCard(t, from) {
 }
 
 const searchLimiter = require('express-rate-limit')({ windowMs: 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many searches. Please wait a minute.' } });
-r.get('/tutors', requireAuth(), searchLimiter, (req, res) => {
+r.get('/tutors', requireAuth(), searchLimiter, async (req, res) => {
   const radius = Number(getSetting('search_radius_km', '3'));
   const category = req.query.category ? String(req.query.category) : null;
   const mode = v.oneOf(req.query.mode || 'offline', 'Mode', ['online', 'offline']);
   const lat = v.num(req.query.lat, 'Latitude', { min: -90, max: 90, optional: true });
   const lng = v.num(req.query.lng, 'Longitude', { min: -180, max: 180, optional: true });
-  let rows = q.all(`SELECT t.*, u.name FROM tutor_profiles t JOIN users u ON u.id = t.user_id
+  let rows = await q.all(`SELECT t.user_id, t.demo_portrait, t.bio, t.categories, t.experience_years, t.qualification,
+      t.rate_per_session, t.mode, t.gender, t.lat, t.lng, t.address, t.available, t.kyc_status,
+      t.police_verification, t.background_check, t.offers_trial, t.trial_fee, t.rating_sum, t.rating_count, u.name
+    FROM tutor_profiles t JOIN users u ON u.id = t.user_id
     WHERE t.kyc_status = 'approved' AND t.background_check != 'flagged' AND u.status = 'active' AND t.available = 1 AND t.mode IN (?, 'both')`, mode);
   if (category) rows = rows.filter((t) => JSON.parse(t.categories).includes(category));
   const from = lat != null && lng != null ? { lat, lng } : null;
@@ -48,13 +50,16 @@ r.get('/tutors', requireAuth(), searchLimiter, (req, res) => {
   res.json({ items, radius_km: radius });
 });
 
-r.get('/tutors/:id', requireAuth(), (req, res) => {
-  const t = q.get(`SELECT t.*, u.name FROM tutor_profiles t JOIN users u ON u.id = t.user_id
+r.get('/tutors/:id', requireAuth(), async (req, res) => {
+  const t = await q.get(`SELECT t.user_id, t.demo_portrait, t.bio, t.categories, t.experience_years, t.qualification,
+      t.rate_per_session, t.mode, t.gender, t.lat, t.lng, t.address, t.available, t.kyc_status,
+      t.police_verification, t.background_check, t.offers_trial, t.trial_fee, t.rating_sum, t.rating_count, u.name
+    FROM tutor_profiles t JOIN users u ON u.id = t.user_id
     WHERE t.user_id = ? AND t.kyc_status = 'approved' AND u.status = 'active'`, Number(req.params.id));
   if (!t) throw notFound('Tutor not found');
-  const reviews = q.all(`SELECT * FROM (SELECT r.rating, r.comment, r.created_at, u.name, NULL punctuality, NULL teaching FROM reviews r JOIN users u ON u.id = r.parent_id WHERE r.tutor_id = ?
-    UNION ALL SELECT r.rating, r.comment, r.created_at, u.name, r.punctuality, r.teaching FROM session_reviews r JOIN users u ON u.id = r.parent_id WHERE r.tutor_id = ?)
-    ORDER BY created_at DESC LIMIT 30`, t.user_id, t.user_id)
+  const reviews = (await q.all(`SELECT * FROM (SELECT r.rating, r.comment, r.created_at, u.name, NULL::integer punctuality, NULL::integer teaching FROM reviews r JOIN users u ON u.id = r.parent_id WHERE r.tutor_id = ?
+    UNION ALL SELECT r.rating, r.comment, r.created_at, u.name, r.punctuality, r.teaching FROM session_reviews r JOIN users u ON u.id = r.parent_id WHERE r.tutor_id = ?) rev
+    ORDER BY created_at DESC LIMIT 30`, t.user_id, t.user_id))
     .map((x) => ({ ...x, name: x.name.split(' ')[0] }));
   res.json({ tutor: tutorCard(t), reviews });
 });
@@ -62,18 +67,19 @@ r.get('/tutors/:id', requireAuth(), (req, res) => {
 // ---------- Tutor self-service ----------
 const tutorOnly = requireAuth('tutor');
 
-r.get('/me/profile', tutorOnly, (req, res) => {
-  const p = q.get('SELECT * FROM tutor_profiles WHERE user_id = ?', req.user.id);
-  const docs = q.all('SELECT id, doc_type, original_name, mime, uploaded_at FROM kyc_documents WHERE tutor_id = ?', req.user.id);
-  res.json({ profile: { ...p, categories: JSON.parse(p.categories) }, docs, kyc_types: KYC_TYPES, required: REQUIRED_KYC });
+r.get('/me/profile', tutorOnly, async (req, res) => {
+  const p = await q.get('SELECT * FROM tutor_profiles WHERE user_id = ?', req.user.id);
+  const { location: _loc, ...safeProfile } = p;
+  const docs = await q.all('SELECT id, doc_type, original_name, mime, uploaded_at FROM kyc_documents WHERE tutor_id = ?', req.user.id);
+  res.json({ profile: { ...safeProfile, categories: JSON.parse(safeProfile.categories) }, docs, kyc_types: KYC_TYPES, required: REQUIRED_KYC });
 });
 
-r.put('/me/profile', tutorOnly, (req, res) => {
+r.put('/me/profile', tutorOnly, async (req, res) => {
   const b = req.body || {};
-  const allCats = q.all('SELECT slug FROM categories').map((c) => c.slug);
+  const allCats = (await q.all('SELECT slug FROM categories')).map((c) => c.slug);
   const cats = Array.isArray(b.categories) ? b.categories.filter((c) => allCats.includes(c)) : [];
   if (!cats.length) throw bad('Pick at least one subject or skill you teach');
-  q.run(`UPDATE tutor_profiles SET bio=?, categories=?, experience_years=?, qualification=?, rate_per_session=?, mode=?, gender=?,
+  await q.run(`UPDATE tutor_profiles SET bio=?, categories=?, experience_years=?, qualification=?, rate_per_session=?, mode=?, gender=?,
       lat=?, lng=?, address=?, offers_trial=?, trial_fee=?, pan_number=?, gstin=? WHERE user_id=?`,
     v.str(b.bio, 'About you', { max: 1000, optional: true }) || '',
     JSON.stringify(cats),
@@ -93,35 +99,35 @@ r.put('/me/profile', tutorOnly, (req, res) => {
   res.json({ ok: true });
 });
 
-r.post('/me/availability', tutorOnly, (req, res) => {
-  const p = q.get('SELECT kyc_status, lat FROM tutor_profiles WHERE user_id = ?', req.user.id);
+r.post('/me/availability', tutorOnly, async (req, res) => {
+  const p = await q.get('SELECT kyc_status, lat FROM tutor_profiles WHERE user_id = ?', req.user.id);
   const on = !!req.body.available;
   if (on && p.kyc_status !== 'approved') throw bad('Your KYC must be approved before you can go online');
   if (on && p.lat == null) throw bad('Set your teaching location in your profile first');
-  q.run('UPDATE tutor_profiles SET available = ? WHERE user_id = ?', on ? 1 : 0, req.user.id);
+  await q.run('UPDATE tutor_profiles SET available = ? WHERE user_id = ?', on ? 1 : 0, req.user.id);
   res.json({ available: on });
 });
 
-r.post('/me/kyc', tutorOnly, upload.single('file'), (req, res) => {
+r.post('/me/kyc', tutorOnly, upload.single('file'), async (req, res) => {
   const type = v.oneOf(req.body.doc_type, 'Document type', KYC_TYPES);
-  const p = q.get('SELECT kyc_status FROM tutor_profiles WHERE user_id = ?', req.user.id);
+  const p = await q.get('SELECT kyc_status FROM tutor_profiles WHERE user_id = ?', req.user.id);
   if (p.kyc_status === 'approved') throw bad('Your KYC is already approved. Contact support to change documents.');
-  const f = saveFile(req.file, { visibility: 'private' });
-  q.run('DELETE FROM kyc_documents WHERE tutor_id = ? AND doc_type = ?', req.user.id, type);
-  q.run('INSERT INTO kyc_documents(tutor_id, doc_type, stored_name, original_name, mime) VALUES (?,?,?,?,?)',
+  const f = await saveFile(req.file, { visibility: 'private' });
+  await q.run('DELETE FROM kyc_documents WHERE tutor_id = ? AND doc_type = ?', req.user.id, type);
+  await q.run('INSERT INTO kyc_documents(tutor_id, doc_type, stored_name, original_name, mime) VALUES (?,?,?,?,?)',
     req.user.id, type, f.stored_name, f.original_name, f.mime);
-  audit(req, 'kyc_upload', `user:${req.user.id}`, { type });
+  await audit(req, 'kyc_upload', `user:${req.user.id}`, { type });
   res.json({ ok: true });
 });
 
-r.post('/me/kyc/submit', tutorOnly, requireVerified, (req, res) => {
-  const have = q.all('SELECT doc_type FROM kyc_documents WHERE tutor_id = ?', req.user.id).map((d) => d.doc_type);
+r.post('/me/kyc/submit', tutorOnly, requireVerified, async (req, res) => {
+  const have = (await q.all('SELECT doc_type FROM kyc_documents WHERE tutor_id = ?', req.user.id)).map((d) => d.doc_type);
   const missing = REQUIRED_KYC.filter((t) => !have.includes(t));
   if (missing.length) throw bad('Please upload: ' + missing.join(', ').replace(/_/g, ' '));
-  const p = q.get('SELECT * FROM tutor_profiles WHERE user_id = ?', req.user.id);
+  const p = await q.get('SELECT categories, lat FROM tutor_profiles WHERE user_id = ?', req.user.id);
   if (JSON.parse(p.categories).length === 0 || p.lat == null) throw bad('Complete your profile (subjects and location) before submitting');
-  q.run("UPDATE tutor_profiles SET kyc_status = 'submitted', kyc_note = NULL WHERE user_id = ?", req.user.id);
-  audit(req, 'kyc_submit', `user:${req.user.id}`);
+  await q.run("UPDATE tutor_profiles SET kyc_status = 'submitted', kyc_note = NULL WHERE user_id = ?", req.user.id);
+  await audit(req, 'kyc_submit', `user:${req.user.id}`);
   res.json({ ok: true });
 });
 

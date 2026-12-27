@@ -9,12 +9,9 @@ const { Server } = require('socket.io');
 const cookie = require('cookie');
 
 const lib = require('./lib');
-const { q } = require('./db');
-const { seedBase, seedDemo } = require('./seed');
-const { PUBLIC_DIR } = require('./uploads');
-
-seedBase();
-if (process.env.SEED_DEMO === '1') seedDemo();
+const db = require('./db');
+const { q } = db;
+const { sendPublic, assertReady: assertUploadsReady } = require('./uploads');
 
 const app = express();
 app.disable('x-powered-by');
@@ -42,6 +39,25 @@ app.use('/api/payments/razorpay/webhook', express.raw({ type: '*/*', limit: '200
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 app.use(lib.loadUser);
+app.use('/api', (req, res, next) => {
+  const allowed = lib.getAllowedOrigins();
+  if (!allowed.size) return next();
+  const origin = req.headers.origin;
+  if (origin && allowed.has(origin)) {
+    res.set('Access-Control-Allow-Origin', origin);
+    res.set('Access-Control-Allow-Credentials', 'true');
+    res.set('Vary', 'Origin');
+    if (req.method === 'OPTIONS') {
+      res.set('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+      res.set('Access-Control-Allow-Headers', 'Content-Type, X-Requested-With, X-Tutehop-App');
+      res.set('Access-Control-Max-Age', '600');
+      return res.status(204).end();
+    }
+  } else if (req.method === 'OPTIONS' && origin) {
+    return res.status(403).json({ error: 'Origin not allowed' });
+  }
+  next();
+});
 app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false }));
 app.use('/api', (req, res, next) => (req.path === '/payments/razorpay/webhook' ? next() : lib.csrfGuard(req, res, next)));
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -57,8 +73,9 @@ app.use('/api', require('./routes/ops').router);
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api', (_req, _res, next) => next(lib.notFound('Unknown API route')));
 
-app.use('/uploads', express.static(PUBLIC_DIR, { maxAge: '7d', index: false, dotfiles: 'deny',
-  setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff') }));
+app.get('/uploads/:name', (req, res, next) => {
+  Promise.resolve(sendPublic(res, req.params.name)).catch(next);
+});
 app.use('/vendor/leaflet', express.static(path.join(__dirname, '..', 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
 require('./portals').mount(app);
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: lib.IS_PROD ? '1h' : 0 }));
@@ -78,17 +95,25 @@ const io = new Server(server, { cors: { origin: false }, maxHttpBufferSize: 1e4,
   allowRequest: (req, cb) => {
     const origin = req.headers.origin;
     if (!origin) return cb(null, true); // native apps / same-origin polling without Origin
-    try { const o = new URL(origin); cb(null, o.host === req.headers.host || (process.env.APP_ORIGIN && origin === process.env.APP_ORIGIN)); } catch { cb(null, false); }
+    try {
+      const o = new URL(origin);
+      const allowed = lib.getAllowedOrigins();
+      cb(null, o.host === req.headers.host || allowed.has(o.origin));
+    } catch { cb(null, false); }
   } });
 lib.io = io;
 
-io.use((socket, next) => {
-  const cookies = cookie.parse(socket.handshake.headers.cookie || '');
-  const portal = socket.handshake.auth?.portal;
-  const user = lib.userFromToken(cookies[lib.cookieName(portal)]);
-  if (!user || (portal && portal !== user.role)) return next(new Error('unauthorised'));
-  socket.user = user;
-  next();
+io.use(async (socket, next) => {
+  try {
+    const cookies = cookie.parse(socket.handshake.headers.cookie || '');
+    const portal = socket.handshake.auth?.portal;
+    const user = await lib.userFromToken(cookies[lib.cookieName(portal)]);
+    if (!user || (portal && portal !== user.role)) return next(new Error('unauthorised'));
+    socket.user = user;
+    next();
+  } catch {
+    next(new Error('unauthorised'));
+  }
 });
 
 io.on('connection', (socket) => {
@@ -96,78 +121,99 @@ io.on('connection', (socket) => {
   socket.join(`user:${u.id}`);
   if (u.role === 'admin' || (u.role === 'staff' && u.permissions.includes('sos'))) socket.join('responders');
 
-  // Parent (or admin) subscribes to a booking's live tutor location.
   // Re-checks the account on sensitive events, so a suspended or logged-out user's open connection stops working.
-  const stillValid = () => { const x = q.get('SELECT status, token_version FROM users WHERE id = ?', u.id); return x && x.status === 'active' && x.token_version === u.token_version; };
-  socket.on('track', (bookingId) => {
-    if (!stillValid()) return socket.disconnect(true);
-    const b = q.get("SELECT * FROM bookings WHERE id = ? AND status = 'accepted' AND mode = 'offline'", Number(bookingId));
+  const stillValid = async () => {
+    const x = await q.get('SELECT status, token_version FROM users WHERE id = ?', u.id);
+    return x && x.status === 'active' && x.token_version === u.token_version;
+  };
+  const safe = (fn) => async (...args) => {
+    try { await fn(...args); } catch (e) { console.error('[tutehop] socket error:', e.message); }
+  };
+
+  socket.on('track', safe(async (bookingId) => {
+    if (!(await stillValid())) return socket.disconnect(true);
+    const b = await q.get("SELECT id, parent_id FROM bookings WHERE id = ? AND status = 'accepted' AND mode = 'offline'", Number(bookingId));
     if (!b) return;
     const allowed = b.parent_id === u.id || u.role === 'admin' || (u.role === 'staff' && u.permissions.includes('sos'));
     if (allowed) socket.join(`booking:${b.id}`);
-  });
+  }));
   socket.on('untrack', (bookingId) => socket.leave(`booking:${Number(bookingId)}`));
 
   // ---------- Video class signalling (WebRTC offer/answer/ICE relayed between the parent and tutor only) ----------
   const videoRooms = new Set();
-  const canVideo = (bookingId) => {
-    if (require('./db').getSetting('video_enabled', '1') !== '1') return null;
-    const b = q.get("SELECT * FROM bookings WHERE id = ? AND mode = 'online' AND status = 'accepted'", Number(bookingId));
+  const canVideo = async (bookingId) => {
+    if (db.getSetting('video_enabled', '1') !== '1') return null;
+    const b = await q.get("SELECT id, parent_id, tutor_id FROM bookings WHERE id = ? AND mode = 'online' AND status = 'accepted'", Number(bookingId));
     return b && (b.parent_id === u.id || b.tutor_id === u.id) ? b : null;
   };
-  socket.on('video:join', (bookingId) => {
-    if (!stillValid()) return socket.disconnect(true);
-    const b = canVideo(bookingId);
+  const leaveVideo = async (bookingId) => {
+    if (!videoRooms.has(bookingId)) return;
+    videoRooms.delete(bookingId);
+    socket.leave(`video:${bookingId}`);
+    await q.run("UPDATE call_logs SET ended_at = unixepoch(), status = 'left' WHERE booking_id = ? AND caller_id = ? AND kind = 'video' AND ended_at IS NULL", bookingId, u.id);
+    socket.to(`video:${bookingId}`).emit('video:peer-left');
+  };
+
+  socket.on('video:join', safe(async (bookingId) => {
+    if (!(await stillValid())) return socket.disconnect(true);
+    const b = await canVideo(bookingId);
     if (!b) return socket.emit('video:error', 'Not allowed to join this class');
     const room = `video:${b.id}`;
     const size = io.sockets.adapter.rooms.get(room)?.size || 0;
     if (size >= 2) return socket.emit('video:error', 'This class already has two participants');
     socket.join(room); videoRooms.add(b.id);
-    q.run("INSERT INTO call_logs(booking_id, caller_id, kind, status) VALUES (?,?,'video','joined')", b.id, u.id);
+    await q.run("INSERT INTO call_logs(booking_id, caller_id, kind, status) VALUES (?,?,'video','joined')", b.id, u.id);
     socket.to(room).emit('video:peer-joined', { name: u.name });
     socket.emit('video:joined', { others: size });
-  });
-  socket.on('video:signal', (p) => {
+  }));
+  socket.on('video:signal', safe(async (p) => {
     if (!p || !videoRooms.has(Number(p.bookingId))) return;
-    if (!canVideo(p.bookingId)) return leaveVideo(Number(p.bookingId)); // booking cancelled / video turned off mid-call
+    if (!(await canVideo(p.bookingId))) return leaveVideo(Number(p.bookingId)); // booking cancelled / video turned off mid-call
     const s = JSON.stringify(p.data || {});
     if (s.length > 20000) return;
     socket.to(`video:${Number(p.bookingId)}`).emit('video:signal', { data: p.data });
-  });
-  const leaveVideo = (bookingId) => {
-    if (!videoRooms.has(bookingId)) return;
-    videoRooms.delete(bookingId);
-    socket.leave(`video:${bookingId}`);
-    q.run("UPDATE call_logs SET ended_at = unixepoch(), status = 'left' WHERE booking_id = ? AND caller_id = ? AND kind = 'video' AND ended_at IS NULL", bookingId, u.id);
-    socket.to(`video:${bookingId}`).emit('video:peer-left');
-  };
-  socket.on('video:leave', (id) => leaveVideo(Number(id)));
-  socket.on('disconnect', () => { for (const id of [...videoRooms]) leaveVideo(id); });
+  }));
+  socket.on('video:leave', safe(async (id) => leaveVideo(Number(id))));
+  socket.on('disconnect', safe(async () => { for (const id of [...videoRooms]) await leaveVideo(id); }));
 
   // Tutor phone sends GPS updates. Stored and forwarded ONLY to parents of bookings with a live session.
   let last = 0;
-  socket.on('location', (p) => {
+  socket.on('location', safe(async (p) => {
     if (u.role !== 'tutor' || !p || typeof p !== 'object') return;
     const now = Date.now();
     if (now - last < 3000) return; // throttle
     last = now;
-    if (!stillValid()) return socket.disconnect(true);
+    if (!(await stillValid())) return socket.disconnect(true);
     const lat = Number(p.lat), lng = Number(p.lng), acc = Number(p.accuracy) || null;
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
-    const live = q.all(`SELECT DISTINCT b.id FROM bookings b JOIN sessions s ON s.booking_id=b.id
+    const live = await q.all(`SELECT DISTINCT b.id FROM bookings b JOIN sessions s ON s.booking_id=b.id
       WHERE b.tutor_id=? AND b.status='accepted' AND s.status IN ('on_the_way','in_progress')`, u.id);
     if (!live.length) return;
-    q.run(`INSERT INTO tutor_locations(tutor_id,lat,lng,accuracy,updated_at) VALUES (?,?,?,?,?)
+    await q.run(`INSERT INTO tutor_locations(tutor_id,lat,lng,accuracy,updated_at) VALUES (?,?,?,?,?)
       ON CONFLICT(tutor_id) DO UPDATE SET lat=excluded.lat, lng=excluded.lng, accuracy=excluded.accuracy, updated_at=excluded.updated_at`,
       u.id, lat, lng, acc, Math.floor(now / 1000));
     for (const b of live) io.to(`booking:${b.id}`).emit('tutor_location', { booking_id: b.id, lat, lng, accuracy: acc, at: now });
     io.to('responders').emit('live_update', { tutor_id: u.id, lat, lng });
-  });
+  }));
 });
+
+const ready = db.init({ seedDemo: process.env.NODE_ENV !== 'production' && process.env.SEED_DEMO === '1' });
 
 const PORT = Number(process.env.PORT || 3000);
 if (require.main === module) {
-  server.listen(PORT, () => console.log(`[tutehop] Running at http://localhost:${PORT}`));
-  require('./jobs').start();
+  try {
+    assertUploadsReady();
+  } catch (err) {
+    console.error('[tutehop] Upload storage configuration error:', err.message);
+    process.exit(1);
+  }
+  ready.then(() => {
+    server.listen(PORT, () => console.log(`[tutehop] Running at http://localhost:${PORT}`));
+    require('./jobs').start();
+  }).catch((err) => {
+    console.error('[tutehop] Failed to initialize database:', err);
+    process.exit(1);
+  });
 }
-module.exports = { app, server };
+
+module.exports = { app, server, ready };

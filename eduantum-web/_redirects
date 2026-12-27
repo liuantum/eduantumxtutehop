@@ -1,0 +1,8 @@
+# Cloudflare Pages SPA / portal redirects for Eduantum Web (admin, staff, accounts)
+# Subdomain detection (admin.*, staff.*, accounts.*) is also handled client-side in portal.html.
+/admin     /portal.html?product=tutehop&portal=admin     200
+/admin/    /portal.html?product=tutehop&portal=admin     200
+/staff     /portal.html?product=tutehop&portal=staff     200
+/staff/    /portal.html?product=tutehop&portal=staff     200
+/accounts  /portal.html?product=tutehop&portal=accounts  200
+/accounts/ /portal.html?product=tutehop&portal=accounts  200

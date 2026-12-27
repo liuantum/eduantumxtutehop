@@ -1,12 +1,14 @@
 'use strict';
 // End-to-end API smoke test against a fresh temporary database.
 const os = require('os'), path = require('path'), fs = require('fs');
+const assert = require('assert');
+const { createIsolatedSchema } = require('./pg-helper');
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tutehop-'));
 process.env.SEED_DEMO = '1';
 process.env.AUTH_RATE_LIMIT = '200';
 process.env.JWT_SECRET = 'test-secret-test-secret-test-secret';
-const { server } = require('../server/index.js');
-const assert = require('assert');
+process.env.DISABLE_JOBS = '1';
+process.env.DISABLE_SETTINGS_LISTEN = '1';
 
 function client(base) {
   let cookie = '';
@@ -24,7 +26,13 @@ function client(base) {
 }
 const ok = (r, msg) => { if (r.status >= 400) throw new Error(`${msg}: ${r.status} ${r.error}`); return r; };
 
-server.listen(0, async () => {
+(async () => {
+  const iso = await createIsolatedSchema('t_smoke_');
+  process.env.DATABASE_URL = iso.schemaUrl;
+  const { server, ready } = require('../server/index.js');
+  const db = require('../server/db');
+  await ready;
+  await new Promise((resolve) => server.listen(0, resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   let pass = 0; const t = (name) => { pass++; console.log('  ✓', name); };
   try {
@@ -83,7 +91,7 @@ server.listen(0, async () => {
     const pb = (await parent('GET', '/bookings/' + bookingId)).booking;
     const s0 = pb.sessions[0];
     assert.equal((await tutor('POST', `/sessions/${pb.sessions[1].id}/start`, { otp: pb.sessions[1].start_otp })).status, 400); t('Future classes cannot be started early');
-    require('../server/db').q.run('UPDATE sessions SET date = ? WHERE id = ?', start, s0.id); // make the first class "today"
+    await require('../server/db').q.run('UPDATE sessions SET date = ? WHERE id = ?', start, s0.id); // make the first class "today"
     ok(await tutor('POST', `/sessions/${s0.id}/on-the-way`), 'otw');
     assert.equal((await tutor('POST', `/sessions/${s0.id}/start`, { otp: '0000' === s0.start_otp ? '1111' : '0000' })).status, 400); t('Wrong start code rejected');
     ok(await tutor('POST', `/sessions/${s0.id}/start`, { otp: s0.start_otp }), 'start'); t('Session starts with parent OTP');
@@ -206,7 +214,7 @@ server.listen(0, async () => {
 
     // Commission 20% + GST 18% applied to payout and invoice
     const ps = (await tutor('GET', '/bookings/' + pkb.id)).booking;
-    const s1 = ps.sessions[0]; require('../server/db').q.run('UPDATE sessions SET date = ? WHERE id = ?', start, s1.id);
+    const s1 = ps.sessions[0]; await require('../server/db').q.run('UPDATE sessions SET date = ? WHERE id = ?', start, s1.id);
     ok(await tutor('POST', `/sessions/${s1.id}/start`), 'start online');
     const pay2 = ok(await tutor('POST', `/sessions/${s1.id}/complete`), 'complete2');
     const comm = Math.round(pq.rate * 0.2), gst = Math.round(comm * 0.18);
@@ -287,21 +295,21 @@ server.listen(0, async () => {
 
     // Auto-mark: a class from yesterday nobody marked -> not_marked + make-up
     const sched = abk.sessions.filter((x) => x.status === 'scheduled');
-    dbq.run('UPDATE sessions SET date = ? WHERE id = ?', ist(-1), sched[0].id);
+    await dbq.run('UPDATE sessions SET date = ? WHERE id = ?', ist(-1), sched[0].id);
     const before3 = abk.sessions.length;
-    assert.ok(schedule.autoMarkPast() >= 1);
+    assert.ok((await schedule.autoMarkPast()) >= 1);
     abk = (await parent('GET', '/bookings/' + ab.id)).booking;
     assert.equal(abk.sessions.find((x) => x.id === sched[0].id).attendance, 'not_marked'); assert.equal(abk.sessions.length, before3 + 1); t('Unmarked past classes are rescheduled automatically');
 
     // Student absent with "charge" policy pays the tutor; parent can report tutor no-show
     ok(await admin('POST', '/admin/config', { student_absent_policy: 'charge' }), 'policy');
-    dbq.run('UPDATE sessions SET date = ? WHERE id = ?', ist(), sched[1].id);
+    await dbq.run('UPDATE sessions SET date = ? WHERE id = ?', ist(), sched[1].id);
     const tw = (await tutor('GET', '/wallet')).balance;
     const ch = ok(await tutor('POST', `/sessions/${sched[1].id}/attendance`, { status: 'student_absent' }), 'charge');
     assert.ok(ch.paid > 0 && (await tutor('GET', '/wallet')).balance === tw + ch.paid); t('Student absent + "charge" policy pays the tutor');
     ok(await admin('POST', '/admin/config', { student_absent_policy: 'makeup' }), 'policy back');
     assert.equal((await admin('POST', '/admin/config', { student_absent_policy: 'free' })).status, 400); t('Config choice values are validated');
-    dbq.run('UPDATE sessions SET date = ? WHERE id = ?', ist(-1), sched[2].id);
+    await dbq.run('UPDATE sessions SET date = ? WHERE id = ?', ist(-1), sched[2].id);
     const rep = ok(await parent('POST', `/sessions/${sched[2].id}/report-absent`, {}), 'report');
     assert.ok(rep.makeup_date); assert.equal((await p2b('POST', `/sessions/${sched[2].id}/report-absent`, {})).status, 403); t('Parent can report a tutor no-show');
 
@@ -314,15 +322,15 @@ server.listen(0, async () => {
     const thisMon = tp.weeks[0].week_start;
     const pr = ok(await accounts('GET', '/admin/payouts?week=' + thisMon), 'payouts'); assert.ok(pr.rows.some((x) => x.tutor_id === tutorId)); t('Accounts can see the payout report');
     assert.equal((await admin('POST', '/admin/payouts/settle', { week: thisMon })).status, 400); t('A running week cannot be settled');
-    dbq.run("UPDATE users SET name = '=HYPERLINK(\"http://evil\")' WHERE id = ?", tutorId);
+    await dbq.run("UPDATE users SET name = '=HYPERLINK(\"http://evil\")' WHERE id = ?", tutorId);
     const csvRes = await fetch(base + '/api/admin/payouts.csv?week=' + thisMon, { headers: { cookie: '' } });
     assert.equal(csvRes.status, 401);
     const csvTxt = await (await fetch(base + '/api/admin/payouts.csv?week=' + thisMon, { headers: { cookie: accounts.cookie } })).text().catch(() => '');
-    dbq.run("UPDATE users SET name = 'Demo Tutor' WHERE id = ?", tutorId);
+    await dbq.run("UPDATE users SET name = 'Demo Tutor' WHERE id = ?", tutorId);
     assert.ok(csvTxt.includes("'=HYPERLINK") && /^\ufeff?Tutor ID/.test(csvTxt)); t('CSV export needs login and blocks spreadsheet formulas');
     // Move this tutor's invoices into last week, then settle it with payout requests
     const lastMon = tp.weeks[1].week_start;
-    dbq.run("UPDATE invoices SET created_at = created_at - 7 * 86400 WHERE user_id = ? AND type = 'commission'", tutorId);
+    await dbq.run("UPDATE invoices SET created_at = created_at - 7 * 86400 WHERE user_id = ? AND type = 'commission'", tutorId);
     const st = ok(await admin('POST', '/admin/payouts/settle', { week: lastMon, create_withdrawals: true }), 'settle');
     assert.ok(st.withdrawals_created >= 1); assert.equal((await admin('POST', '/admin/payouts/settle', { week: lastMon })).status, 400); t('Settle a week -> payout requests to saved UPI, only once');
     assert.ok((await admin('GET', '/admin/payments?status=pending')).withdrawals.some((w) => w.upi_id === 'tutor@okaxis')); t('Weekly payouts appear in Withdrawals to pay');
@@ -352,8 +360,8 @@ server.listen(0, async () => {
     const wh = await fetch(base + '/api/payments/razorpay/webhook', { method: 'POST', body: '{}', headers: { 'X-Razorpay-Signature': 'abc' } }); assert.equal(wh.status, 400); t('Webhook rejects unsigned calls');
     // Referral reward money can't be withdrawn (fresh referred parent with only bonus)
     const bonusP = client(base); ok(await bonusP('POST', '/auth/register', { role: 'parent', name: 'Bonus P', email: 'bp@test.in', phone: '9123456711', password: 'Passw0rd!' }), 'reg bp');
-    dbq.run("UPDATE users SET wallet_balance = 15000 WHERE email = 'bp@test.in'");
-    dbq.run("INSERT INTO wallet_txns(user_id,type,amount,balance_after,reason) SELECT id,'credit',15000,15000,'Referral reward' FROM users WHERE email='bp@test.in'");
+    await dbq.run("UPDATE users SET wallet_balance = 15000 WHERE email = 'bp@test.in'");
+    await dbq.run("INSERT INTO wallet_txns(user_id,type,amount,balance_after,reason) SELECT id,'credit',15000,15000,'Referral reward' FROM users WHERE email='bp@test.in'");
     const wd = await bonusP('POST', '/wallet/withdraw', { amount: 100, upi_id: 'bp@okaxis' }); assert.equal(wd.status, 400); assert.ok(/Reward money/.test(wd.error)); t('Referral reward money cannot be withdrawn as cash');
     // Live connection from another website is refused
     const ioc = require('socket.io-client');
@@ -371,5 +379,11 @@ server.listen(0, async () => {
     process.exitCode = 0;
   } catch (e) {
     console.error('\n✗ FAILED:', e.message); process.exitCode = 1;
-  } finally { server.close(); setTimeout(() => process.exit(), 100); }
-});
+  } finally {
+    server.close();
+    await db.close();
+    await iso.drop();
+    fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
+    setTimeout(() => process.exit(), 100);
+  }
+})().catch((e) => { console.error(e); process.exit(1); });

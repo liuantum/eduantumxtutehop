@@ -2,7 +2,7 @@
 // Email via SMTP (default: Hostinger Email, smtp.hostinger.com:465 SSL). Configured by the admin in Config.
 // Used for login OTPs, email verification and notifications (bookings, tutor arrival, payments, tickets).
 const nodemailer = require('nodemailer');
-const { q, getSetting, getSecret, flag } = require('./db');
+const { q, assertNotInTx, getSetting, getSecret, flag } = require('./db');
 
 let cached = null, cacheKey = '';
 function transport() {
@@ -43,26 +43,27 @@ function layout(title, bodyHtml) {
 }
 
 async function sendMail(to, subject, title, bodyHtml, { force = false } = {}) {
-  if (!force && !emailEnabled()) { q.run('INSERT INTO email_log(to_email,subject,status) VALUES (?,?,?)', to, subject, 'skipped'); return { skipped: true }; }
+  assertNotInTx('SMTP sendMail');
+  if (!force && !emailEnabled()) { await q.run('INSERT INTO email_log(to_email,subject,status) VALUES (?,?,?)', to, subject, 'skipped'); return { skipped: true }; }
   const t = transport();
-  if (!t) { q.run('INSERT INTO email_log(to_email,subject,status,error) VALUES (?,?,?,?)', to, subject, 'failed', 'SMTP not configured'); return { skipped: true }; }
+  if (!t) { await q.run('INSERT INTO email_log(to_email,subject,status,error) VALUES (?,?,?,?)', to, subject, 'failed', 'SMTP not configured'); return { skipped: true }; }
   const fromName = getSetting('smtp_from_name', 'Tutehop');
   try {
     await t.sendMail({ from: `"${fromName.replace(/"/g, '')}" <${getSetting('smtp_user', '')}>`, to, subject, html: layout(title, bodyHtml),
       text: bodyHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() });
-    q.run('INSERT INTO email_log(to_email,subject,status) VALUES (?,?,?)', to, subject, 'sent');
+    await q.run('INSERT INTO email_log(to_email,subject,status) VALUES (?,?,?)', to, subject, 'sent');
     return { sent: true };
   } catch (e) {
-    q.run('INSERT INTO email_log(to_email,subject,status,error) VALUES (?,?,?,?)', to, subject, 'failed', String(e.message).slice(0, 300));
+    await q.run('INSERT INTO email_log(to_email,subject,status,error) VALUES (?,?,?,?)', to, subject, 'failed', String(e.message).slice(0, 300));
     console.error('[tutehop] email failed:', e.message);
     return { error: e.message };
   }
 }
 
 // Fire-and-forget notification email. Never blocks or fails the request that triggered it.
-function notifyEmail(userId, text) {
+async function notifyEmail(userId, text) {
   if (!emailEnabled() || !flag('email_notifications_enabled', '1')) return;
-  const u = q.get('SELECT email, name, email_notifications, email_verified FROM users WHERE id = ?', userId);
+  const u = await q.get('SELECT email, name, email_notifications, email_verified FROM users WHERE id = ?', userId);
   if (!u || !u.email_notifications) return;
   setImmediate(() => sendMail(u.email, 'Tutehop: ' + text.slice(0, 70), `Hi ${u.name.split(' ')[0]},`, `<p style="font-size:15px">${esc(text)}</p>`).catch(() => {}));
 }

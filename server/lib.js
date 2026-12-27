@@ -1,14 +1,17 @@
 'use strict';
 const crypto = require('crypto');
+const express = require('express');
 const jwt = require('jsonwebtoken');
-const { q, tx, getSetting } = require('./db');
-
-const JWT_SECRET = process.env.JWT_SECRET || (() => {
-  if (process.env.NODE_ENV === 'production') throw new Error('JWT_SECRET must be set in production');
-  return require('./db').LOCAL_SECRET;
-})();
+const { q, tx, afterCommit, getSetting } = require('./db');
 const { cookieName, isPortal } = require('./portals');
+
 const IS_PROD = process.env.NODE_ENV === 'production';
+
+function getJwtSecret() {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  if (IS_PROD) throw new Error('JWT_SECRET must be set in production');
+  return require('./db').LOCAL_SECRET;
+}
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -16,6 +19,25 @@ class HttpError extends Error {
 const bad = (msg) => new HttpError(400, msg);
 const forbidden = (msg = 'Not allowed') => new HttpError(403, msg);
 const notFound = (msg = 'Not found') => new HttpError(404, msg);
+
+// Express 4 ignores rejected promises. Wrap async handlers so thrown errors reach error middleware.
+function asyncRoute(fn) {
+  return (req, res, next) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
+
+function createRouter() {
+  const r = express.Router();
+  for (const method of ['get', 'post', 'put', 'patch', 'delete']) {
+    const orig = r[method].bind(r);
+    r[method] = (path, ...handlers) => {
+      const wrapped = handlers.map((h) => (typeof h === 'function' && h.length < 4 ? asyncRoute(h) : h));
+      return orig(path, ...wrapped);
+    };
+  }
+  return r;
+}
 
 // ---------- Validation helpers ----------
 const v = {
@@ -93,30 +115,51 @@ const v = {
 
 // ---------- Auth ----------
 function signToken(user) {
-  return jwt.sign({ sub: user.id, role: user.role, tv: user.token_version }, JWT_SECRET, { expiresIn: '7d', algorithm: 'HS256' });
+  return jwt.sign({ sub: user.id, role: user.role, tv: user.token_version }, getJwtSecret(), { expiresIn: '7d', algorithm: 'HS256' });
 }
+function getAllowedOrigins() {
+  const out = new Set();
+  const raw = [process.env.APP_ORIGIN, process.env.ALLOWED_ORIGINS].filter(Boolean).join(',');
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim().replace(/\/+$/, '');
+    if (!trimmed) continue;
+    try {
+      const u = new URL(trimmed);
+      if (u.protocol === 'https:' || (u.protocol === 'http:' && !IS_PROD)) out.add(u.origin);
+    } catch { /* ignore invalid origin entries */ }
+  }
+  return out;
+}
+
 function setAuthCookie(res, user) {
+  const crossSite = process.env.CROSS_SITE_COOKIES === '1' && getAllowedOrigins().size > 0;
   res.cookie(cookieName(res.req.portal), signToken(user), {
-    httpOnly: true, sameSite: 'strict', secure: IS_PROD, maxAge: 7 * 24 * 3600 * 1000, path: '/',
+    httpOnly: true,
+    sameSite: crossSite ? 'none' : 'strict',
+    secure: IS_PROD || crossSite,
+    maxAge: 7 * 24 * 3600 * 1000,
+    path: '/',
   });
 }
-function userFromToken(token) {
+async function userFromToken(token) {
   if (!token) return null;
   try {
-    const p = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
-    const u = q.get('SELECT id, role, name, email, phone, status, token_version, staff_permissions, wallet_balance, referral_code, email_verified, lang, email_notifications, whatsapp_alerts FROM users WHERE id = ?', p.sub);
+    const p = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
+    const u = await q.get('SELECT id, role, name, email, phone, status, token_version, staff_permissions, wallet_balance, referral_code, email_verified, lang, email_notifications, whatsapp_alerts FROM users WHERE id = ?', p.sub);
     if (!u || u.status !== 'active' || u.token_version !== p.tv) return null;
     u.permissions = u.staff_permissions ? JSON.parse(u.staff_permissions) : [];
     return u;
   } catch { return null; }
 }
-function loadUser(req, _res, next) {
-  const portal = req.get('X-Tutehop-App') || req.query.portal;
-  if (portal && !isPortal(portal)) return next(bad('Unknown app'));
-  req.portal = portal;
-  req.user = userFromToken(req.cookies?.[cookieName(portal)]);
-  if (portal && req.user?.role !== portal) req.user = null;
-  next();
+async function loadUser(req, _res, next) {
+  try {
+    const portal = req.get('X-Tutehop-App') || req.query.portal;
+    if (portal && !isPortal(portal)) return next(bad('Unknown app'));
+    req.portal = portal;
+    req.user = await userFromToken(req.cookies?.[cookieName(portal)]);
+    if (portal && req.user?.role !== portal) req.user = null;
+    next();
+  } catch (e) { next(e); }
 }
 function requireAuth(...roles) {
   return (req, _res, next) => {
@@ -153,42 +196,53 @@ function csrfGuard(req, _res, next) {
   next();
 }
 
-function audit(req, action, target, detail) {
-  q.run('INSERT INTO audit_logs(actor_id, action, target, detail, ip) VALUES (?,?,?,?,?)',
+async function audit(req, action, target, detail) {
+  await q.run('INSERT INTO audit_logs(actor_id, action, target, detail, ip) VALUES (?,?,?,?,?)',
     req?.user?.id ?? null, action, target ?? null, detail ? JSON.stringify(detail) : null, req?.ip ?? null);
 }
 
-// ---------- Wallet (all amounts in paise; must be called inside tx()) ----------
-function walletMove(userId, type, amount, reason, ref) {
+// ---------- Wallet (all amounts in paise; atomic UPDATE ... WHERE balance + delta >= 0) ----------
+async function walletMove(userId, type, amount, reason, ref) {
   if (!Number.isInteger(amount) || amount <= 0) throw bad('Invalid amount');
-  const u = q.get('SELECT wallet_balance FROM users WHERE id = ?', userId);
-  if (!u) throw notFound('User not found');
-  const next = type === 'credit' ? u.wallet_balance + amount : u.wallet_balance - amount;
-  if (next < 0) throw bad('Insufficient wallet balance. Please add money to your wallet.');
-  q.run('UPDATE users SET wallet_balance = ? WHERE id = ?', next, userId);
-  q.run('INSERT INTO wallet_txns(user_id,type,amount,balance_after,reason,ref) VALUES (?,?,?,?,?,?)',
+  const delta = type === 'credit' ? amount : -amount;
+  const row = await q.get(
+    'UPDATE users SET wallet_balance = wallet_balance + ? WHERE id = ? AND wallet_balance + ? >= 0 RETURNING wallet_balance',
+    delta, userId, delta
+  );
+  if (!row) {
+    const exists = await q.get('SELECT 1 FROM users WHERE id = ?', userId);
+    if (!exists) throw notFound('User not found');
+    throw bad('Insufficient wallet balance. Please add money to your wallet.');
+  }
+  const next = row.wallet_balance;
+  await q.run('INSERT INTO wallet_txns(user_id,type,amount,balance_after,reason,ref) VALUES (?,?,?,?,?,?)',
     userId, type, amount, next, reason, ref ?? null);
   return next;
 }
 // Platform revenue is tracked against the first admin account's ledger.
-function platformAccountId() {
-  return q.get("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1")?.id;
+async function platformAccountId() {
+  return (await q.get("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1"))?.id;
 }
 const commissionPct = () => Number(getSetting('commission_percent', '15'));
 
 // important: also sent on WhatsApp when WhatsApp alerts are switched on (bookings, arrival, SOS, payments, reschedules).
-function notify(userId, text, link, { email = true, important = false } = {}) {
-  q.run('INSERT INTO notifications(user_id, text, link) VALUES (?,?,?)', userId, text, link ?? null);
-  if (email) require('./mailer').notifyEmail(userId, text);
-  require('./whatsapp').notifyWhatsApp(userId, text, important);
-  const io = module.exports.io;
-  if (io) io.to(`user:${userId}`).emit('notification', { text, link });
+// The DB notification row is inserted inside the current transaction; email, WhatsApp and sockets fire after COMMIT.
+async function notify(userId, text, link, { email = true, important = false } = {}) {
+  await q.run('INSERT INTO notifications(user_id, text, link) VALUES (?,?,?)', userId, text, link ?? null);
+  afterCommit(() => {
+    if (email) require('./mailer').notifyEmail(userId, text).catch(() => {});
+    require('./whatsapp').notifyWhatsApp(userId, text, important).catch(() => {});
+    const io = module.exports.io;
+    if (io) io.to(`user:${userId}`).emit('notification', { text, link });
+  });
 }
 
 // Closes a user's live connections (after logout-all, password change, suspension or permission change).
 function kickUser(userId) {
-  const io = module.exports.io;
-  if (io) io.in(`user:${userId}`).disconnectSockets(true);
+  afterCommit(() => {
+    const io = module.exports.io;
+    if (io) io.in(`user:${userId}`).disconnectSockets(true);
+  });
 }
 
 // ---------- Geo ----------
@@ -205,12 +259,12 @@ const blurCoord = (x) => Math.round(Number(x) / 0.005) * 0.005;
 const tutorDistanceKm = (lat, lng, t) => distanceKm(lat, lng, blurCoord(t.lat), blurCoord(t.lng));
 
 // ---------- Coupons ----------
-function evaluateCoupon(code, userId, amount) {
-  const c = q.get('SELECT * FROM coupons WHERE code = ? COLLATE NOCASE', code);
+async function evaluateCoupon(code, userId, amount, { lock = false } = {}) {
+  const c = await q.get(`SELECT * FROM coupons WHERE lower(code) = lower(?)${lock ? ' FOR UPDATE' : ''}`, code);
   if (!c || !c.active) throw bad('Coupon is not valid');
   if (c.expires_at && new Date(c.expires_at + 'T23:59:59') < new Date()) throw bad('Coupon has expired');
   if (c.usage_limit !== null && c.used_count >= c.usage_limit) throw bad('Coupon usage limit reached');
-  const used = q.get('SELECT COUNT(*) n FROM coupon_redemptions WHERE code = ? AND user_id = ?', c.code, userId).n;
+  const used = (await q.get('SELECT COUNT(*) n FROM coupon_redemptions WHERE code = ? AND user_id = ?', c.code, userId)).n;
   if (used >= c.per_user_limit) throw bad('You have already used this coupon');
   if (amount < c.min_amount) throw bad(`Coupon needs a minimum order of ₹${c.min_amount / 100}`);
   let d = c.type === 'percent' ? Math.floor((amount * c.value) / 100) : c.value;
@@ -223,8 +277,8 @@ const randomCode = (len = 8) => crypto.randomBytes(len).toString('base64url').re
 const otp4 = () => String(crypto.randomInt(1000, 10000));
 
 module.exports = {
-  HttpError, bad, forbidden, notFound, v,
-  cookieName, IS_PROD, setAuthCookie, requireVerified, userFromToken, loadUser, requireAuth, requirePerm, STAFF_PERMS, csrfGuard, audit,
+  HttpError, bad, forbidden, notFound, asyncRoute, createRouter, v,
+  cookieName, IS_PROD, getJwtSecret, getAllowedOrigins, setAuthCookie, requireVerified, userFromToken, loadUser, requireAuth, requirePerm, STAFF_PERMS, csrfGuard, audit,
   walletMove, platformAccountId, commissionPct, notify, kickUser, distanceKm, tutorDistanceKm, blurCoord, evaluateCoupon, randomCode, otp4, tx,
   io: null,
 };

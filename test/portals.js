@@ -1,19 +1,34 @@
 'use strict';
+// Verifies the ACTUAL API-only Render backend and deployed-client contract:
+//   - Backend (`server/`): API-only (`GET /` JSON health) with isolated per-role cookie sessions for all 5 roles
+//   - Web console (`eduantum-web/`): admin, staff, accounts via _redirects + portal.html + safe Functions proxy
+//   - Mobile apps (`flutter_app/`): parent, tutor via main_parent.dart / main_tutor.dart
+// Replaces legacy assertions that required nonexistent root `public/index.html` and `public/manifest.webmanifest`.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tutehop-roles-'));
-process.env.SEED_DEMO = '1';
-process.env.AUTH_RATE_LIMIT = '200';
-process.env.ADMIN_EMAIL = 'admin@eduantum.local';
-process.env.ADMIN_PASSWORD = 'Admin@12345';
-const { server } = require('../server/index');
-const { db } = require('../server/db');
+const { createIsolatedSchema } = require('./pg-helper');
 
-server.listen(0, '127.0.0.1', async () => {
+(async () => {
+  const iso = await createIsolatedSchema('t_portals_');
+  process.env.DATABASE_URL = iso.schemaUrl;
+  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tutehop-roles-'));
+  process.env.SEED_DEMO = '1';
+  process.env.AUTH_RATE_LIMIT = '200';
+  process.env.ADMIN_EMAIL = 'admin@eduantum.local';
+  process.env.ADMIN_PASSWORD = 'Admin@12345';
+  process.env.DISABLE_JOBS = '1';
+  process.env.DISABLE_SETTINGS_LISTEN = '1';
+
+  const { server, ready } = require('../server/index');
+  const db = require('../server/db');
+  await ready;
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
   const cookies = {};
+
   async function request(role, route, status = 200, body) {
     const headers = { 'X-Tutehop-App': role, 'X-Requested-With': 'tutehop', cookie: Object.values(cookies).join('; '), 'Content-Type': 'application/json' };
     const response = await fetch(origin + '/api' + route, { headers, method: body ? 'POST' : 'GET', body: JSON.stringify(body) });
@@ -22,28 +37,42 @@ server.listen(0, '127.0.0.1', async () => {
     if (response.headers.has('set-cookie')) cookies[role] = response.headers.get('set-cookie').split(';')[0];
     return data;
   }
+
   try {
+    // 1. Verify API-only backend health contract.
+    const health = await fetch(origin + '/');
+    assert.equal(health.status, 200);
+    assert.deepEqual(await health.json(), { name: 'Tutehop API', status: 'ok', clients: ['parent', 'tutor'] });
+
+    // 2. Verify real deployed-client role mappings (Cloudflare Pages web console + Flutter mobile apps).
+    const webDir = path.join(__dirname, '..', 'eduantum-web');
+    const redirects = fs.readFileSync(path.join(webDir, '_redirects'), 'utf8');
+    for (const role of ['admin', 'staff', 'accounts']) {
+      assert.match(redirects, new RegExp(`^/${role}\\s+/portal\\.html\\?product=tutehop&portal=${role}\\s+200$`, 'm'));
+    }
+    assert.ok(fs.existsSync(path.join(webDir, 'portal.html')));
+    assert.ok(fs.existsSync(path.join(webDir, 'functions', 'api', '[[path]].js')));
+    assert.ok(fs.existsSync(path.join(webDir, 'functions', 'uploads', '[name].js')));
+    assert.ok(fs.existsSync(path.join(webDir, 'functions', 'socket.io', '[[path]].js')));
+    assert.ok(fs.readFileSync(path.join(__dirname, '..', 'flutter_app', 'lib', 'main_parent.dart'), 'utf8').includes("AppConfig.portal = 'parent'"));
+    assert.ok(fs.readFileSync(path.join(__dirname, '..', 'flutter_app', 'lib', 'main_tutor.dart'), 'utf8').includes("AppConfig.portal = 'tutor'"));
+
+    // 3. Concurrent sessions for all 5 roles with strict role isolation.
     const roles = ['parent', 'tutor', 'admin', 'staff', 'accounts'];
     for (const role of roles) {
-      const root = '/' + role + '/';
-      const html = await (await fetch(origin + root)).text();
-      assert.ok(html.includes(root + 'manifest.webmanifest'));
-      const manifest = await (await fetch(origin + root + 'manifest.webmanifest')).json();
-      assert.deepEqual([manifest.id, manifest.scope, manifest.start_url], [root, root, root]);
-      if (['parent', 'tutor'].includes(role)) {
-        assert.ok(html.includes('/' + role + '-192.png'));
-        assert.deepEqual(manifest.icons.map(icon => icon.src), [192,512].map(size => '/' + role + '-' + size + '.png'));
-      }
       await request(role, '/auth/login', 200, role === 'admin'
         ? { login: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD }
         : { login: role + '@demo.in', password: 'Demo@1234' });
     }
     for (const role of roles) assert.equal((await request(role, '/auth/me')).user.role, role);
+
+    // 4. Portal mismatch, privileged self-register, and OTP login blocked.
     await request('parent', '/auth/login', 403, { login: 'tutor@demo.in', password: 'Demo@1234' });
     await request('accounts', '/auth/register', 400, { role: 'accounts' });
     await request('accounts', '/auth/otp/login', 400, { email: 'accounts@demo.in', code: '000000' });
-    // Previously granted payments permission must not bypass the new role boundary.
-    db.prepare("UPDATE users SET staff_permissions = ? WHERE role='staff'").run('["kyc","payments"]');
+
+    // 5. Previously granted payments permission must not bypass the new role boundary.
+    await db.q.run("UPDATE users SET staff_permissions = ? WHERE role='staff'", '["kyc","payments"]');
     for (const route of ['/admin/payments', '/admin/invoices', '/admin/payouts']) {
       await request('accounts', route);
       await request('staff', route, 403);
@@ -59,6 +88,8 @@ server.listen(0, '127.0.0.1', async () => {
     await request('accounts', '/admin/payouts/settle', 403, {});
     assert.equal((await request('accounts', '/admin/stats')).parents, undefined);
     assert.equal((await request('staff', '/admin/stats')).gmv, undefined);
+
+    // 6. Account lifecycle: suspension invalidates session; single-role logout preserves others.
     const team = { role: 'accounts', name: 'Finance Test', email: 'finance@test.in', phone: '9876543219', password: 'Example123', permissions: ['kyc'] };
     const { id } = await request('admin', '/admin/staff', 200, team);
     await request('accounts', '/auth/login', 200, { login: team.email, password: team.password });
@@ -68,13 +99,15 @@ server.listen(0, '127.0.0.1', async () => {
     await request('staff', '/auth/logout', 200, {});
     assert.equal((await request('staff', '/auth/me')).user, null);
     assert.equal((await request('parent', '/auth/me')).user.role, 'parent');
-    console.log('Five portal manifests, concurrent sessions, permissions and account lifecycle passed.');
-  } catch (error) {
-    console.error(error);
-    process.exitCode = 1;
+
+    console.log('API-only backend, deployed-client routing, concurrent sessions, permissions and account lifecycle passed.');
   } finally {
     server.close();
-    db.close();
+    await db.close();
+    await iso.drop();
     fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
   }
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
 });

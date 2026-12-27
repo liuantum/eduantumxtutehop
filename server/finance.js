@@ -17,12 +17,13 @@ function fy(d = new Date()) {
   return `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
 }
 
-// Must be called inside a transaction so numbering stays sequential.
-function nextNumber(type) {
+// Must be called inside a transaction. Advisory xact lock guarantees gapless sequential numbering per series.
+async function nextNumber(type) {
   const prefix = (getSetting('invoice_prefix', 'THP') || 'THP').replace(/[^A-Z0-9]/gi, '').toUpperCase();
   const f = fy();
   const key = `${prefix}/${type === 'commission' ? 'C' : 'R'}/${f}/`;
-  const last = q.get('SELECT number FROM invoices WHERE number LIKE ? ORDER BY id DESC LIMIT 1', key + '%');
+  await q.run('SELECT pg_advisory_xact_lock(hashtext(?))', 'inv:' + key);
+  const last = await q.get('SELECT number FROM invoices WHERE number LIKE ? ORDER BY id DESC LIMIT 1', key + '%');
   const n = last ? Number(last.number.split('/').pop()) + 1 : 1;
   return key + String(n).padStart(5, '0');
 }
@@ -35,10 +36,10 @@ function platformInfo() {
   };
 }
 
-function createInvoice({ type, user_id, booking_id = null, session_id = null, s, meta = {} }) {
-  const number = nextNumber(type);
-  const info = q.run(`INSERT INTO invoices(number,type,user_id,booking_id,session_id,period,gross,commission_percent,commission,gst_percent,gst,net,meta)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, number, type, user_id, booking_id, session_id, new Date().toISOString().slice(0, 7),
+async function createInvoice({ type, user_id, booking_id = null, session_id = null, s, meta = {} }) {
+  const number = await nextNumber(type);
+  const info = await q.run(`INSERT INTO invoices(number,type,user_id,booking_id,session_id,period,gross,commission_percent,commission,gst_percent,gst,net,meta)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`, number, type, user_id, booking_id, session_id, new Date().toISOString().slice(0, 7),
   s.gross, s.commission_percent, s.commission, s.gst_percent, s.gst, s.net, JSON.stringify({ platform: platformInfo(), ...meta }));
   return Number(info.lastInsertRowid);
 }
