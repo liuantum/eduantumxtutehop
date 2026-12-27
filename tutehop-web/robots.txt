@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /api/
+Disallow: /portal.html
+Disallow: /admin/
+Disallow: /staff/
+Disallow: /accounts/
+
+Sitemap: https://tutehop.eduantum.online/sitemap.xml

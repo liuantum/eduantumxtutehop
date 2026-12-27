@@ -3,7 +3,7 @@ class AppConfig {
       ? Uri.base.origin
       : const String.fromEnvironment(
     'BASE_URL',
-    defaultValue: 'https://tutehop-api-ea0k.onrender.com',
+    defaultValue: 'https://tutehop.eduantum.online',
   );
 
   /// Override at runtime via `main_parent.dart` / `main_tutor.dart`,

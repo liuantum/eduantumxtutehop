@@ -1,0 +1,12 @@
+{
+  "parent": {
+    "version": "1.0.0",
+    "bytes": 36129579,
+    "sha256": "9ecb33282d827cea583cf02def1043b0c8888758f0cd24fc5c178e90e42467a1"
+  },
+  "tutor": {
+    "version": "1.0.0",
+    "bytes": 36132943,
+    "sha256": "ae9daf1d31cacfb325e63e8969b9a70f5fe3d8193da617be01091aac6d944fbe"
+  }
+}

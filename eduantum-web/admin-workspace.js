@@ -1,5 +1,3 @@
-import { PRODUCTS, SITE } from './products.js';
-
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const rs = (paise) => '₹' + (Number(paise || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -44,51 +42,7 @@ function tabsForRole(role, permissions = []) {
   return all.filter((t) => t.roles.includes(role) && (role !== 'staff' || !t.perm || permissions.includes(t.perm)));
 }
 
-export function renderProductSwitcher(root, user, role, onSelectProduct, onLogout) {
-  document.body.className = 'ws-body';
-  root.innerHTML = `
-    <div class="picker-page">
-      <header class="ws-topbar">
-        <a class="brand" href="./index.html"><span class="brand-mark">E</span><span>Eduantum Admin Hub</span></a>
-        <div class="ws-top-right">
-          <span class="ws-user-chip">${esc(user.name || user.email)} · ${esc(role)}</span>
-          <button class="btn btn-sm btn-outline-nav" id="hub-logout">Log out</button>
-        </div>
-      </header>
-      <main class="container picker-main">
-        <div class="eyebrow-pill eyebrow-soft">Unified Admin Hub</div>
-        <h1 class="picker-title">Choose a product workspace</h1>
-        <p class="muted" style="max-width:560px">One login, every Eduantum product. Selecting a product opens its full Admin / Staff / Accounts panel inside this hub.</p>
-        <div class="picker-grid">
-          ${PRODUCTS.map((p) => `
-            <article class="picker-card">
-              <div class="picker-card-head">
-                <img src="${esc(p.logo)}" alt="${esc(p.name)} logo" class="product-logo">
-                <div>
-                  <h3>${esc(p.name)}</h3>
-                  <small>${esc(p.category)}</small>
-                </div>
-                <span class="status-pill status-${esc(p.status)}">${esc(p.status)}</span>
-              </div>
-              <p class="muted">${esc(p.tagline)}</p>
-              <button class="btn btn-primary" data-pick="${esc(p.id)}" style="width:100%">Open ${esc(p.name)} ${esc(role[0].toUpperCase() + role.slice(1))} Panel →</button>
-            </article>
-          `).join('')}
-          <article class="picker-card picker-future">
-            <h3>+ Future Product Slot</h3>
-            <p class="muted">Add a product to <code>products.js</code> and register its workspace module to manage it here automatically.</p>
-          </article>
-        </div>
-      </main>
-    </div>
-  `;
-  root.querySelector('#hub-logout').onclick = onLogout;
-  root.querySelectorAll('[data-pick]').forEach((btn) => {
-    btn.onclick = () => onSelectProduct(btn.dataset.pick);
-  });
-}
-
-export function renderProductWorkspace(root, product, user, role, onSwitchHub, onSelectProduct, onLogout) {
+export function renderProductWorkspace(root, product, user, role, onLogout) {
   document.body.className = 'ws-body';
   const client = createAdminClient(product, role);
   const tabs = tabsForRole(role, user.permissions);
@@ -104,18 +58,11 @@ export function renderProductWorkspace(root, product, user, role, onSwitchHub, o
             <small>${esc(role)} console</small>
           </div>
         </div>
-        <div class="ws-switcher">
-          <label for="ws-product-sel">Product</label>
-          <select id="ws-product-sel">
-            <option value="__hub__">← All Eduantum Products</option>
-            ${PRODUCTS.map((p) => `<option value="${esc(p.id)}" ${p.id === product.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
-          </select>
-        </div>
         <nav class="ws-nav" id="ws-nav">
           ${tabs.map((t) => `<button class="ws-nav-item ${t.id === activeTab ? 'active' : ''}" data-tab="${t.id}"><span>${t.icon}</span><span>${esc(t.label)}</span></button>`).join('')}
         </nav>
         <div class="ws-side-foot">
-          <a href="./index.html" class="ws-foot-link">← Eduantum Site</a>
+          <a href="/" class="ws-foot-link">Tutehop website</a>
           <button id="ws-logout" class="ws-foot-link ws-logout-btn">Log out</button>
         </div>
       </aside>
@@ -124,7 +71,7 @@ export function renderProductWorkspace(root, product, user, role, onSwitchHub, o
         <header class="ws-topbar">
           <div>
             <h1 id="ws-title">${esc(tabs[0].label)}</h1>
-            <small class="muted">${esc(product.name)} · ${esc(role)}.${esc(product.id)}.in</small>
+            <small class="muted">Signed in to the ${esc(role)} console</small>
           </div>
           <div class="ws-top-right">
             <span class="ws-user-chip">${esc(user.name || user.email)}</span>
@@ -150,10 +97,6 @@ export function renderProductWorkspace(root, product, user, role, onSwitchHub, o
   };
 
   root.querySelector('#ws-logout').onclick = onLogout;
-  root.querySelector('#ws-product-sel').onchange = (e) => {
-    if (e.target.value === '__hub__') onSwitchHub();
-    else onSelectProduct(e.target.value);
-  };
   root.querySelector('#ws-refresh').onclick = () => loadTab(activeTab);
 
   root.querySelectorAll('[data-tab]').forEach((btn) => {

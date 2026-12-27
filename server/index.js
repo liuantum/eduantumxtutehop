@@ -103,13 +103,17 @@ app.get('/uploads/:name', (req, res, next) => {
 });
 app.use('/vendor/leaflet', express.static(path.join(__dirname, '..', 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
 
-// Role redirects and web client mounts (Flutter web bundle + Eduantum admin hub).
+// Portals: parent and tutor open the Flutter web app, team roles open the console.
 for (const role of ['parent', 'tutor']) app.get('/' + role + '/', (_req, res) => res.redirect('/tutehop/?portal=' + role));
 for (const role of ['admin', 'staff', 'accounts']) app.get('/' + role + '/', (_req, res) => res.redirect('/portal.html?product=tutehop&portal=' + role));
 app.use('/tutehop', express.static(path.join(__dirname, '..', 'flutter_app', 'build', 'web')));
-app.use(express.static(path.join(__dirname, '..', 'eduantum-web'), { index: 'index.html', dotfiles: 'deny' }));
-require('./portals').mount(app);
-app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: lib.IS_PROD ? '1h' : 0 }));
+
+// Public Tutehop website at the root, then the team console files (portal.html and its scripts).
+const siteDir = path.join(__dirname, '..', 'tutehop-web');
+app.use(['/fonts', '/img'], (_req, res, next) => { if (lib.IS_PROD) res.set('Cache-Control', 'public, max-age=86400'); next(); });
+app.use(express.static(siteDir, { extensions: ['html'], cacheControl: false }));
+app.use(express.static(path.join(__dirname, '..', 'eduantum-web'), { index: false, dotfiles: 'deny' }));
+app.get('*', (_req, res) => res.status(404).sendFile(path.join(siteDir, '404.html')));
 
 // Errors: friendly message for known errors, no stack traces leak to the client.
 app.use((err, req, res, _next) => {
