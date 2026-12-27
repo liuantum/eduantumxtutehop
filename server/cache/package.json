@@ -1,0 +1,8 @@
+{
+  "name": "tutehop-rate-limiter",
+  "private": true,
+  "dependencies": {
+    "redis": "5.8.2",
+    "rate-limit-redis": "4.2.1"
+  }
+}
