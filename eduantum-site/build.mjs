@@ -15,7 +15,7 @@ const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g
 const list = (items) => `<ul>${items.map(([h, t]) => `<li><a href="${h}">${t}</a></li>`).join('')}</ul>`;
 
 const org = JSON.stringify({
-  '@context': 'https://schema.org', '@type': 'Organization', name: site.name, alternateName: 'Eduantum', url: site.origin + '/', logo: site.origin + '/assets/icon-512.png', email: site.email,
+  '@context': 'https://schema.org', '@type': 'Organization', name: site.name, alternateName: 'Eduantum', description: 'EdTech company that builds education platforms, apps and websites', url: site.origin + '/', logo: site.origin + '/assets/icon-512.png', email: site.email,
   founder: { '@type': 'Person', name: site.founder, jobTitle: site.founderRole },
   address: { '@type': 'PostalAddress', streetAddress: site.address.slice(0, 2).join(', ') + ', Electronic City', addressLocality: 'Bengaluru', addressRegion: 'Karnataka', postalCode: '560100', addressCountry: 'IN' },
 });
@@ -42,9 +42,9 @@ ${p.path === '/' ? `<script type="application/ld+json">${org}</script>` : ''}
 <header class="top"><div class="wrap"><a class="home" href="/" aria-label="Eduantum, home">${logo()}</a><button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button><nav id="nav" aria-label="Main">${nav.map(([h, t]) => `<a href="${h}"${current === h ? ' aria-current="page"' : ''}>${t}</a>`).join('')}<a class="btn" href="/contact/"${current === '/contact/' ? ' aria-current="page"' : ''}>Start a project</a></nav></div></header>
 <main id="main">${p.body}</main>
 <footer><div class="wrap"><div class="cols">
-<p>Apps, websites and data work from Electronic City, Bengaluru.</p>
+<p>EdTech platforms, apps and websites from Electronic City, Bengaluru.</p>
 <div><h2>Services</h2>${list(services.map((s) => [`/services/${s.slug}/`, s.name]))}<h2 style="margin-top:26px">Products</h2>${list([['/products/tutehop/', 'Tutehop'], ['/products/edvitta/', 'Edvitta']])}</div>
-<div><h2>Company</h2>${list([['/about/', 'About'], ['/process/', 'How we work'], ['/ideas/', 'Project ideas'], ['/learning/', 'Learning plans'], ['/faq/', 'Questions']])}</div>
+<div><h2>Company</h2>${list([['/about/', 'About'], ['/process/', 'How we work'], ['/who-we-help/', 'Who we help'], ['/platforms/', 'What we build'], ['/learning/', 'Learning plans'], ['/faq/', 'Questions']])}</div>
 <div><h2>Contact</h2><ul><li><a href="mailto:${site.email}">${site.email}</a></li></ul><address>${site.address.join('<br>')}</address></div>
 </div><div class="base"><span>© ${site.year} ${site.name}</span><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div></div><div class="giant" aria-hidden="true">${logo()}</div></footer>
 <script src="${js}"></script>

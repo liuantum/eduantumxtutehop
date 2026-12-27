@@ -9,7 +9,7 @@ npm start       # serves dist/ on http://localhost:3000
 npm test        # builds, then checks pages, links and redirects
 ```
 
-- `src/site.mjs`: company facts (email, address, founder), services, FAQs, learning plans and redirects.
+- `src/site.mjs`: company facts (email, address, founder), services, kinds of platform, audiences, FAQs, learning plans and redirects.
 - `src/pages.mjs`: the pages and their text.
 - `src/ui.mjs`: the text logo and the interface pieces used as illustrations.
 - `public/assets/`: styles, script, font, photo cutouts and app screens. Photos and app screens are copies of the ones in `tutehop-web/img/`.
@@ -28,4 +28,4 @@ It is separate from the `tutehop-api` service. A static site uses no free instan
 
 The domain's DNS is managed at Hostinger. The same domain carries the company email, so never remove its MX, SPF, DKIM or DMARC records.
 
-`/work/`, `/domains/` and `/how-it-works/` belonged to the previous website and redirect to their new pages.
+`/work/`, `/domains/` and `/how-it-works/` belonged to the previous website and redirect to their new pages. So do the addresses from this site's first version, such as `/ideas/`.

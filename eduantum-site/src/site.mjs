@@ -14,7 +14,7 @@ export const site = {
 export const nav = [
   ['/services/', 'Services'],
   ['/products/', 'Products'],
-  ['/ideas/', 'Ideas'],
+  ['/platforms/', 'What we build'],
   ['/process/', 'How we work'],
   ['/about/', 'About'],
 ];
@@ -24,67 +24,52 @@ export const redirects = {
   '/work/': '/products/',
   '/domains/': '/learning/',
   '/how-it-works/': '/learning/',
+  '/ideas/': '/platforms/',
+  '/services/app-development/': '/services/edtech-platform-building/',
+  '/services/web-design/': '/services/edtech-platform-building/',
+  '/services/data-analysis/': '/services/edtech-services/',
 };
 
 export const services = [
   {
-    slug: 'app-development',
-    name: 'App development',
-    short: 'Turn an idea into an app people can use. We define the first release with you, design the screens and build the core features.',
-    title: 'From an idea to a first release people can use.',
-    lead: 'We help founders and businesses decide what an app should do first, design how people move through it, and build it for launch.',
-    description: 'App development for startups and businesses: product scoping, app flows, interactive prototypes, development and launch preparation.',
+    slug: 'edtech-platform-building',
+    name: 'EdTech platform building',
+    short: 'We design and build education platforms from the ground up: a mobile app, a website, a web platform, or all of them working together.',
+    title: 'Your education platform, built from the ground up.',
+    lead: 'Bring an idea, a syllabus or a coaching centre that has outgrown WhatsApp groups. We turn it into a platform your students, parents and teachers can use.',
+    description: 'EdTech platform building for tutors, coaching centres, schools and education startups: learning apps, tutoring platforms, course websites and admin panels.',
     does: [
-      ['Product scoping', 'We list the people who will use the app, the tasks they need to finish, and the smallest set of features that makes the first release useful.'],
-      ['App flows and prototypes', 'You review clickable screens before development starts, while changes are still quick to make.'],
-      ['Development', 'We build the agreed features, including the accounts, data and admin screens that sit behind them.'],
-      ['Launch preparation', 'We test the main tasks on different phones and screen sizes, fix what we find, and prepare the release.'],
+      ['Platform planning', 'We work out who will use the platform, what each person needs to finish, and the smallest first release that is useful to them.'],
+      ['Learning experience design', 'You try clickable screens for students, parents and teachers before development starts, while changes are still quick to make.'],
+      ['App and website development', 'We build the agreed features for phones and browsers, with the accounts, content and records that sit behind them.'],
+      ['Testing and launch', 'We try the main tasks on different phones and screen sizes, fix what we find, and prepare the release.'],
     ],
-    examples: ['The first version of a startup product', 'A customer-facing mobile app', 'A tool that simplifies a recurring task'],
+    examples: ['The first version of an EdTech startup’s product', 'An app for a coaching centre or tuition business', 'A website where students find and join courses'],
     faqs: [
-      ['Do I need a full specification?', 'No. Describe the problem and the people you want to help. Working out what the first version includes is part of the project.'],
-      ['Can you improve an app I already have?', 'Yes. Send us a link or a few screenshots and tell us which part is not working for your users.'],
-      ['Can the app grow after launch?', 'That is why we keep the first release focused. Features left for later are written down, so you can choose the next ones once people have used the app.'],
+      ['Do I need an app, a website or both?', 'It depends on what people do with it. Students who practise every day are well served by an app, while parents comparing courses usually start on a website. We help you choose what to build first, and the other can follow.'],
+      ['Do I need a full specification?', 'No. Tell us who will learn, who will teach and what happens today. Working out what the first version includes is part of the project.'],
+      ['Have you built an education platform before?', 'Yes. Tutehop, our own platform for booking home and online tutors, is live. You can open it and try it yourself.'],
+      ['Can the platform grow after launch?', 'That is why we keep the first release focused. Features left for later are written down, so you can choose the next ones once students have used it.'],
     ],
   },
   {
-    slug: 'web-design',
-    name: 'Web design',
-    short: 'Give your business a clear, credible home online, with a responsive website that helps visitors find information and get in touch.',
-    title: 'A website your customers can find their way around.',
-    lead: 'We plan the pages, write the structure, design the look and build a site that reads well on a phone and a desktop.',
-    description: 'Responsive website design and development: site structure, content planning, visual design, accessibility and launch checks.',
+    slug: 'edtech-services',
+    name: 'EdTech services',
+    short: 'Already teaching, or already have a platform? We help you plan it, improve it, move your lessons online and understand how students are doing.',
+    title: 'Help for the teaching you already do.',
+    lead: 'You don’t always need a new platform. We can help with just the parts that are holding students back.',
+    description: 'EdTech services for education teams: product planning, improving an existing platform, putting courses online, and learning data and reports.',
     does: [
-      ['Site structure', 'We work out what each visitor is looking for and arrange the pages so they reach it in as few steps as possible.'],
-      ['Content planning', 'We help decide what each page needs to say, what to cut, and which photos or details you still need to collect.'],
-      ['Visual design and build', 'The design is made for your business and built to adapt to phones, tablets and desktops.'],
-      ['Accessibility and launch checks', 'We check contrast, keyboard use, links, forms, page titles and loading before the site goes live.'],
+      ['EdTech product planning', 'We help you decide who the product is for, what to build first and what can wait, before you spend money on development.'],
+      ['Improving an existing platform', 'We go through your app or website as a student, parent and teacher would, then redesign the steps where people get stuck.'],
+      ['Putting courses online', 'We organise your notes, videos and tests into lessons that students can follow in order, on a phone or a laptop.'],
+      ['Learning data and reports', 'We bring attendance, scores and homework together, so teachers can see who needs help and parents can follow progress.'],
     ],
-    examples: ['A multi-page business website', 'A product launch page', 'A redesign that makes an existing site easier to use'],
+    examples: ['A learning app that students stop using after a week', 'Years of notes and recordings that need a structure', 'Attendance and marks spread over many spreadsheets'],
     faqs: [
-      ['I already have a domain and email. Will they be affected?', 'A new website does not need to change your email. We check your domain settings first and leave the mail records as they are.'],
-      ['Who provides the text and photos?', 'You know your business best, so we start from what you have. We help shape it into pages and tell you early what is missing.'],
-      ['Can you redesign one part of a site?', 'Yes. If one page or form is causing the trouble, that can be the whole project.'],
-    ],
-  },
-  {
-    slug: 'data-analysis',
-    name: 'Data analysis',
-    short: 'Make sense of business data. We organise your records, look for trends and present findings that support a decision.',
-    title: 'Answers from the records you already keep.',
-    lead: 'We start with the decision you need to make, then clean the data, look for patterns and explain what the results do and do not support.',
-    description: 'Business data analysis: data cleaning, trend comparisons, charts, dashboards and summary reports.',
-    does: [
-      ['Data cleaning and validation', 'We find duplicates, gaps and entries that disagree, and record what was changed so the numbers can be trusted.'],
-      ['Exploratory analysis', 'We compare periods, products, places or customer groups to see where the real differences are.'],
-      ['Charts and dashboards', 'You get views that answer your regular questions, without rebuilding a spreadsheet each time.'],
-      ['Summary reports', 'We write up the findings in plain language, with the limits of the data stated next to them.'],
-    ],
-    examples: ['A monthly sales dashboard', 'A customer feedback summary', 'An analysis of operating costs over time'],
-    faqs: [
-      ['My data is spread over several spreadsheets. Is that a problem?', 'No. Bringing records together and checking them is usually the first part of the work.'],
-      ['Should I send my data with the first enquiry?', 'Please don’t. Tell us what kind of records you have and the question you want answered. We will agree how to share files before you send any.'],
-      ['What if the data cannot answer my question?', 'We will say so, and tell you what you would need to start recording to answer it.'],
+      ['Can you work on a platform someone else built?', 'Often, yes. Send us a link or a few screenshots and tell us what is not working. We will look at it first and say honestly whether to improve it or start again.'],
+      ['Do you write the course content?', 'The subject knowledge stays with you and your teachers. We help arrange it into lessons, and tell you early what is missing.'],
+      ['Our records are spread over several spreadsheets. Is that a problem?', 'No. Bringing records together and checking them is usually the first part of the work.'],
     ],
   },
 ];
@@ -92,49 +77,59 @@ export const services = [
 export const steps = [
   {
     name: 'Define the scope',
-    text: 'We agree who the project is for, the problem it solves, and what a useful first release needs to include.',
-    you: 'Tell us about your business and customers, and share anything you already have, such as sketches or an existing site.',
+    text: 'We agree who will learn, who will teach, and what a useful first release needs to include.',
+    you: 'Tell us how teaching works today, and share anything you already have, such as a syllabus, sketches or an existing app.',
     we: 'Ask questions, separate what is essential from what can wait, and write the scope down.',
-    get: 'A written scope with the pages or features for the first release, and the cost and timing that go with it.',
+    get: 'A written scope with the features for the first release, and the cost and timing that go with it.',
   },
   {
     name: 'Design the experience',
-    text: 'You see the page structure or app flows early, while changes are still quick to make.',
-    you: 'Click through the screens as a customer would, and tell us where you hesitate.',
+    text: 'You see the screens for students, parents and teachers early, while changes are still quick to make.',
+    you: 'Click through them the way a student or parent would, and tell us where you hesitate.',
     we: 'Plan the structure, write the key labels and headings, and design the screens for phone and desktop.',
     get: 'Designs you have reviewed, so the main decisions are made before development starts.',
   },
   {
     name: 'Build and check',
     text: 'We build the agreed scope, and test it on different screen sizes as we go.',
-    you: 'Try working versions, and send us the final text, photos and business details.',
-    we: 'Develop the features, connect the data behind them, and fix what testing turns up.',
-    get: 'A working version you can use yourself before anyone else sees it.',
+    you: 'Try working versions with a few teachers, and send us your lessons, photos and fee details.',
+    we: 'Develop the features, connect the records behind them, and fix what testing turns up.',
+    get: 'A working version you can use yourself before any student sees it.',
   },
   {
     name: 'Prepare for launch',
-    text: 'We go through the launch checks with you, then put the work in front of your customers.',
+    text: 'We go through the launch checks with you, then open the platform to your students.',
     you: 'Give the final approval, and decide who in your team looks after it.',
-    we: 'Check links, forms, phone layouts and readability, and set up the domain without disturbing your email.',
-    get: 'A live app, website or report, and a list of what is worth doing next.',
+    we: 'Check sign-in, lessons, forms and phone layouts, and set up the domain without disturbing your email.',
+    get: 'A live app, website or platform, and a list of what is worth doing next.',
   },
 ];
 
 export const generalFaqs = [
-  ['What should I send in my first enquiry?', 'Tell us what you want to build, who it is for, and when you would like to launch. If you have an existing website, sketches or examples you like, include those too.'],
-  ['Can I get in touch if I only have an idea?', 'Yes. Describe the problem you want to solve and the people you want to reach. That is enough to start discussing what a first version could include.'],
-  ['How do cost and timing get decided?', 'They depend on the number of features or pages, the content you already have, and the work needed before launch. We discuss those details when defining the scope.'],
-  ['Can we start small?', 'Yes, and we usually suggest it. A focused first release gets real feedback sooner, and that feedback is the best guide to what comes next.'],
+  ['What should I send in my first enquiry?', 'Tell us who you teach, what you want to build or improve, and when you would like to launch. If you have an existing app, website, syllabus or sketches, mention those too.'],
+  ['Can I get in touch if I only have an idea?', 'Yes. Describe the problem you want to solve and the students you want to reach. That is enough to start discussing what a first version could include.'],
+  ['How do cost and timing get decided?', 'They depend on the number of features, whether you need an app, a website or both, and how much of your content is ready. We discuss those details when defining the scope.'],
+  ['Can we start small?', 'Yes, and we usually suggest it. One subject or one batch gets real feedback sooner, and that feedback is the best guide to what comes next.'],
+  ['What about student information?', 'We agree what the platform needs to collect and who can see it before we build it. Please don’t send student records with a first enquiry.'],
 ];
 
-// Examples of what a project could look like. These are ideas, not client work.
-export const ideas = [
-  { id: 'clinic', name: 'A clinic', title: 'Appointments patients can book themselves', text: 'Patients choose a doctor, see the free times and book from their phone. The front desk works from one list instead of a phone and a diary.', parts: ['Doctor and time selection', 'Reminders before a visit', 'A day view for the front desk'], service: 'app-development', ui: 'slots' },
-  { id: 'shop', name: 'A shop', title: 'A sales view you can read in a minute', text: 'Bring billing records and online orders together, then see which products sell, on which days, and what is running low.', parts: ['Records cleaned and combined', 'Sales by product and day', 'A monthly summary in plain language'], service: 'data-analysis', ui: 'sales' },
-  { id: 'coaching', name: 'A coaching centre', title: 'Attendance and progress in one place', text: 'Teachers mark attendance on a phone. Parents see it the same day, along with homework and test scores.', parts: ['Batches and timetables', 'Attendance in a few taps', 'Progress shared with parents'], service: 'app-development', ui: 'attendance' },
-  { id: 'restaurant', name: 'A restaurant', title: 'A menu that is always up to date', text: 'A fast website with the menu, opening hours and directions. Your staff can change a price or hide a dish without calling anyone.', parts: ['A menu made for phones', 'Table requests', 'Simple editing for your staff'], service: 'web-design', ui: 'menu' },
-  { id: 'interiors', name: 'An interior studio', title: 'A portfolio that leads to enquiries', text: 'Show finished rooms by style and budget, and let visitors ask about the one they are looking at.', parts: ['Projects sorted by room', 'Large, quick-loading photos', 'Enquiries that say which project'], service: 'web-design', ui: 'rooms' },
-  { id: 'service', name: 'A repair and service team', title: 'Every visit, from request to invoice', text: 'Customers raise a request, the office assigns a technician, and everyone sees the same status until the job is closed.', parts: ['Requests with photos', 'Jobs assigned by area', 'A record of every visit'], service: 'app-development', ui: 'jobs' },
+// Who the company works with.
+export const audiences = [
+  { id: 'tutors', name: 'Tutors and tuition teachers', title: 'Spend the evening teaching, not messaging', text: 'You handle timetables, fees and doubts over calls and chat. A simple app or website can take bookings, keep each student’s notes and remind parents about fees.', parts: ['A page where parents can see your subjects and book a trial', 'Class timings, homework and fees in one place', 'Notes for every student, ready before the class'] },
+  { id: 'coaching', name: 'Coaching centres', title: 'Run every batch from one screen', text: 'More batches mean more registers, more phone calls and more spreadsheets. A platform keeps teachers, students and the office looking at the same information.', parts: ['Batches, timetables and attendance', 'Online tests with results by topic', 'Fee records and reminders'] },
+  { id: 'schools', name: 'Schools and colleges', title: 'Keep parents informed without another circular', text: 'Homework, notices and marks often reach parents late or not at all. A portal gives them one place to look, and gives teachers one place to update.', parts: ['Homework and notices by class', 'Marks and attendance for each student', 'A public website with admissions information'] },
+  { id: 'startups', name: 'EdTech startups', title: 'Get a first version in front of real students', text: 'You have an idea for how people could learn better. We help you cut it down to a first release, build it and put it in front of students.', parts: ['A first release small enough to finish', 'Student, teacher and admin sides planned together', 'A written list of what to build next'] },
+  { id: 'trainers', name: 'Training companies', title: 'Turn a workshop into a course people can return to', text: 'A good workshop ends when the day does. An online course lets people go over it again, and shows you who has finished.', parts: ['Lessons with video, notes and exercises', 'Progress for each learner or team', 'Certificates issued on completion'] },
+];
+
+// Kinds of platform the company can build. These are examples, not client work.
+export const platforms = [
+  { id: 'tutoring', name: 'Tutoring platforms', title: 'Help families find the right tutor', text: 'Parents compare tutors, see fees and book a class. Tutors manage requests, classes and earnings on their side. Our own Tutehop works this way.', parts: ['Search by subject, class and area', 'Bookings, payments and chat', 'A review step before tutors appear'], as: 'Parent app, tutor app and admin panel', ui: 'tutors' },
+  { id: 'learning', name: 'Learning apps', title: 'Lessons that pick up where a student left off', text: 'Short lessons in a clear order, with notes and practice after each one. Students always know what to do next, even with ten minutes to spare.', parts: ['Video, notes and practice together', 'Progress saved across devices', 'Lessons your teachers can add and edit'], as: 'Mobile app with a teacher website', ui: 'course' },
+  { id: 'live', name: 'Live class platforms', title: 'The whole day’s classes, one tap away', text: 'Students see today’s timetable and join from there. The recording and homework appear in the same place after class.', parts: ['A timetable for every batch', 'Joining links that students don’t have to search for', 'Recordings and homework after class'], as: 'App or website', ui: 'live' },
+  { id: 'tests', name: 'Test and practice platforms', title: 'Practice that shows what to study next', text: 'Students take timed tests on a phone or laptop. Results are sorted by topic, so a low score turns into a plan for the week.', parts: ['Question banks by subject and level', 'Timed tests with instant results', 'Weak topics shown to student and teacher'], as: 'App or website', ui: 'quiz' },
+  { id: 'centre', name: 'Coaching centre systems', title: 'Attendance and batches in one place', text: 'Teachers mark attendance on a phone. The office sees every batch, and nobody has to copy a register into a spreadsheet at night.', parts: ['Batches and timetables', 'Attendance in a few taps', 'Fees due and fees received'], as: 'Teacher app and office website', ui: 'attendance' },
+  { id: 'parents', name: 'School and parent portals', title: 'A week at school, in one short view', text: 'Parents see attendance, homework and marks without calling the school. Teachers send one update instead of thirty messages.', parts: ['A weekly summary for each child', 'Homework, notices and marks', 'Messages to the class teacher'], as: 'Website, with an app if you need one', ui: 'week' },
 ];
 
 export const learning = [
