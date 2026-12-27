@@ -1,0 +1,42 @@
+name: Uptime check
+# Every 10 minutes from about 6:30 AM to 11:30 PM India time. When a site is down, this opens a GitHub issue
+# assigned to the repository owner (GitHub emails them) and closes it when the site is back.
+# The checks also keep the free server awake in the daytime. They stop at night on purpose: Render's free plan
+# allows 750 hours a month, and a server that never sleeps would use nearly all of it.
+on:
+  schedule:
+    - cron: '3,13,23,33,43,53 1-17 * * *'
+  workflow_dispatch:
+permissions:
+  issues: write
+concurrency: uptime
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      # A site that is down must not fail this job: Render waits for the checks on a commit, so a red
+      # uptime check would block the deploy that fixes the site.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          check() {
+            name="$1"; url="$2"; title="$name is down"; up=0; code=none
+            for attempt in 1 2 3; do
+              # The free server needs about a minute to wake up.
+              code=$(curl -sSL -o /dev/null -w '%{http_code}' --max-time 90 "$url") || true
+              if [ "$code" = 200 ]; then up=1; break; fi
+              sleep 20
+            done
+            echo "$name: HTTP $code"
+            issue=$(gh issue list --state open --limit 100 --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+            if [ "$up" = 0 ] && [ -z "$issue" ]; then
+              gh issue create --title "$title" --assignee "$OWNER" --body "$url did not answer correctly 3 times in a row (last answer: HTTP $code). This issue closes by itself when the site is back."
+            elif [ "$up" = 1 ] && [ -n "$issue" ]; then
+              gh issue close "$issue" --comment "$url is answering again."
+            fi
+          }
+          check 'Tutehop' 'https://tutehop.eduantum.online/healthz'
+          check 'Eduantum website' 'https://eduantum.online/'

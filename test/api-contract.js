@@ -1,9 +1,8 @@
 'use strict';
 // Integration test for the ACTUAL deployment contract of this repository:
-//   - Render backend (server/) is API-only when public/ is absent (`GET /` JSON health)
+//   - Render (server/) serves the API and the public website (tutehop-web/) at the root
 //   - eduantum-web/ serves admin/staff/accounts (portal.html + vercel.json)
 //   - flutter_app/ serves parent/tutor (main_parent.dart, main_tutor.dart)
-// Does NOT modify or weaken test/portals.js (which tests the legacy public/ PWA layout).
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -65,7 +64,7 @@ const { createIsolatedSchema } = require('./pg-helper');
     assert.deepEqual(await healthRes.json(), { status: 'ok' });
     const homeRes = await fetch(origin + '/');
     assert.equal(homeRes.status, 200);
-    assert.match(await homeRes.text(), /Eduantum/i);
+    assert.match(await homeRes.text(), /<title>Tutehop: home and online tutors near you<\/title>/);
     for (const role of ['parent', 'tutor']) {
       const r = await fetch(origin + '/' + role + '/', { redirect: 'manual' });
       assert.equal(r.status, 302);

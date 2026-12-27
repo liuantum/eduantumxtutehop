@@ -62,7 +62,7 @@ class _TutorLeaveScreenState extends State<TutorLeaveScreen> {
     if (ok != true) return;
     try {
       await widget.auth.api.post('/tutor/leave', {
-        'leave_date': dateCtrl.text.trim(),
+        'date': dateCtrl.text.trim(),
         'reason': reasonCtrl.text.trim(),
       });
       if (mounted) showSnack(context, 'Leave added');
@@ -89,7 +89,7 @@ class _TutorLeaveScreenState extends State<TutorLeaveScreen> {
                 else
                   ..._items.map((l) => Card(
                         child: ListTile(
-                          title: Text(formatDate(l['leave_date'])),
+                          title: Text(formatDate(l['date'])),
                           subtitle: Text(l['reason']?.toString() ?? ''),
                         ),
                       )),
@@ -98,8 +98,8 @@ class _TutorLeaveScreenState extends State<TutorLeaveScreen> {
                 const SizedBox(height: 8),
                 ..._holidays.map((h) => Card(
                       child: ListTile(
-                        title: Text(h['name']?.toString() ?? 'Holiday'),
-                        subtitle: Text(formatDate(h['holiday_date'])),
+                        title: Text(h['reason']?.toString() ?? 'Holiday'),
+                        subtitle: Text(formatDate(h['date'])),
                       ),
                     )),
               ],

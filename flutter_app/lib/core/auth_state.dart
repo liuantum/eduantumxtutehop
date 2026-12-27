@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'api_client.dart';
+import 'place.dart';
 
 class AuthState extends ChangeNotifier {
   final ApiClient api;
@@ -110,6 +112,7 @@ class AuthState extends ChangeNotifier {
       await api.post('/auth/logout');
     } catch (_) {}
     await api.clearSession();
+    await (await SharedPreferences.getInstance()).remove(Place.key);
     user = null;
     unreadCount = 0;
     notifyListeners();
