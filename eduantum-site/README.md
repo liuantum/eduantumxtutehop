@@ -11,13 +11,21 @@ npm test        # builds, then checks pages, links and redirects
 
 - `src/site.mjs`: company facts (email, address, founder), services, FAQs, learning plans and redirects.
 - `src/pages.mjs`: the pages and their text.
-- `public/assets/`: styles, script, fonts, logo and images. The logo files are traced from the logo on the previous site.
+- `src/ui.mjs`: the text logo and the interface pieces used as illustrations.
+- `public/assets/`: styles, script, font, photo cutouts and app screens. Photos and app screens are copies of the ones in `tutehop-web/img/`.
 
-## Publishing on Hostinger
+## Hosting
 
-Take a backup of the current site first. Only the website changes; leave the domain's DNS records alone, because the same domain carries the company email.
+The site is a **Render Static Site** connected to this repository:
 
-- **As a Node.js app** (how the previous site ran): root directory `eduantum-site`, build command `npm run build`, start command `npm start`.
-- **As plain files**: run the build and upload everything inside `dist/`, including `.htaccess`, to `public_html`.
+| Setting | Value |
+|---|---|
+| Root directory | `eduantum-site` |
+| Build command | `npm run build` |
+| Publish directory | `dist` |
 
-The old addresses `/work/`, `/domains/` and `/how-it-works/` redirect to their new pages either way.
+It is separate from the `tutehop-api` service. A static site uses no free instance hours and does not sleep.
+
+The domain's DNS is managed at Hostinger. The same domain carries the company email, so never remove its MX, SPF, DKIM or DMARC records.
+
+`/work/`, `/domains/` and `/how-it-works/` belonged to the previous website and redirect to their new pages.

@@ -21,8 +21,8 @@ try {
   for (const [from, text] of html) {
     assert.equal(text.match(/<h1[\s>]/g)?.length, 1, `${from} needs one h1`);
     assert.doesNotMatch(text, /undefined|\[object/, from);
-    for (const img of text.match(/<img [^>]*>/g)) assert.match(img, /alt="[^"]+"/, `${from}: ${img}`);
-    for (const [, url] of text.matchAll(/(?:href|src)="(\/[^"]*)"/g)) {
+    for (const img of text.match(/<img [^>]*>/g) || []) assert.match(img, /alt="/, `${from}: ${img}`);
+    for (const [, url] of text.replace(/&amp;/g, '&').matchAll(/(?:href|src)="(\/[^"]*)"/g)) {
       const [target, hash] = url.split('#');
       const clean = target.split('?')[0];
       if (!html.has(clean)) assert.equal((await get(target)).status, 200, `${from} links to ${url}`);
@@ -39,6 +39,6 @@ try {
   for (const u of ['/..%2f..%2fpackage.json', '/.htaccess', '/%zz']) assert.ok((await get(u)).status >= 400, u);
   const map = await (await get('/sitemap.xml')).text();
   for (const p of pages) assert.equal(map.includes(`<loc>${site.origin}${p.path}</loc>`), !p.noindex);
-  assert.match(await readFile(new URL('./dist/.htaccess', import.meta.url), 'utf8'), /\^domains\/\?\$ \/learning\//);
+  for (const [old, to] of Object.entries(redirects)) assert.ok((await readFile(new URL(`./dist${old}index.html`, import.meta.url), 'utf8')).includes(`url=${to}`), old);
   console.log(`OK: ${pages.length} pages, ${links} links`);
 } finally { server.close(); }

@@ -14,11 +14,12 @@ export const site = {
 export const nav = [
   ['/services/', 'Services'],
   ['/products/', 'Products'],
+  ['/ideas/', 'Ideas'],
+  ['/process/', 'How we work'],
   ['/about/', 'About'],
-  ['/learning/', 'Learning'],
 ];
 
-// Old addresses that must keep working after the relaunch.
+// Addresses from the previous website that must keep working.
 export const redirects = {
   '/work/': '/products/',
   '/domains/': '/learning/',
@@ -89,16 +90,51 @@ export const services = [
 ];
 
 export const steps = [
-  ['Define the scope', 'Tell us who you want to reach, the problem you are solving, and what a useful first release needs to include.'],
-  ['Design the experience', 'Review the page structure or app flows early, so decisions are made before development starts.'],
-  ['Build and check', 'We build the agreed scope and test it on different screen sizes.'],
-  ['Prepare for launch', 'We go through the launch checks with you, and list what is worth doing next.'],
+  {
+    name: 'Define the scope',
+    text: 'We agree who the project is for, the problem it solves, and what a useful first release needs to include.',
+    you: 'Tell us about your business and customers, and share anything you already have, such as sketches or an existing site.',
+    we: 'Ask questions, separate what is essential from what can wait, and write the scope down.',
+    get: 'A written scope with the pages or features for the first release, and the cost and timing that go with it.',
+  },
+  {
+    name: 'Design the experience',
+    text: 'You see the page structure or app flows early, while changes are still quick to make.',
+    you: 'Click through the screens as a customer would, and tell us where you hesitate.',
+    we: 'Plan the structure, write the key labels and headings, and design the screens for phone and desktop.',
+    get: 'Designs you have reviewed, so the main decisions are made before development starts.',
+  },
+  {
+    name: 'Build and check',
+    text: 'We build the agreed scope, and test it on different screen sizes as we go.',
+    you: 'Try working versions, and send us the final text, photos and business details.',
+    we: 'Develop the features, connect the data behind them, and fix what testing turns up.',
+    get: 'A working version you can use yourself before anyone else sees it.',
+  },
+  {
+    name: 'Prepare for launch',
+    text: 'We go through the launch checks with you, then put the work in front of your customers.',
+    you: 'Give the final approval, and decide who in your team looks after it.',
+    we: 'Check links, forms, phone layouts and readability, and set up the domain without disturbing your email.',
+    get: 'A live app, website or report, and a list of what is worth doing next.',
+  },
 ];
 
 export const generalFaqs = [
   ['What should I send in my first enquiry?', 'Tell us what you want to build, who it is for, and when you would like to launch. If you have an existing website, sketches or examples you like, include those too.'],
   ['Can I get in touch if I only have an idea?', 'Yes. Describe the problem you want to solve and the people you want to reach. That is enough to start discussing what a first version could include.'],
   ['How do cost and timing get decided?', 'They depend on the number of features or pages, the content you already have, and the work needed before launch. We discuss those details when defining the scope.'],
+  ['Can we start small?', 'Yes, and we usually suggest it. A focused first release gets real feedback sooner, and that feedback is the best guide to what comes next.'],
+];
+
+// Examples of what a project could look like. These are ideas, not client work.
+export const ideas = [
+  { id: 'clinic', name: 'A clinic', title: 'Appointments patients can book themselves', text: 'Patients choose a doctor, see the free times and book from their phone. The front desk works from one list instead of a phone and a diary.', parts: ['Doctor and time selection', 'Reminders before a visit', 'A day view for the front desk'], service: 'app-development', ui: 'slots' },
+  { id: 'shop', name: 'A shop', title: 'A sales view you can read in a minute', text: 'Bring billing records and online orders together, then see which products sell, on which days, and what is running low.', parts: ['Records cleaned and combined', 'Sales by product and day', 'A monthly summary in plain language'], service: 'data-analysis', ui: 'sales' },
+  { id: 'coaching', name: 'A coaching centre', title: 'Attendance and progress in one place', text: 'Teachers mark attendance on a phone. Parents see it the same day, along with homework and test scores.', parts: ['Batches and timetables', 'Attendance in a few taps', 'Progress shared with parents'], service: 'app-development', ui: 'attendance' },
+  { id: 'restaurant', name: 'A restaurant', title: 'A menu that is always up to date', text: 'A fast website with the menu, opening hours and directions. Your staff can change a price or hide a dish without calling anyone.', parts: ['A menu made for phones', 'Table requests', 'Simple editing for your staff'], service: 'web-design', ui: 'menu' },
+  { id: 'interiors', name: 'An interior studio', title: 'A portfolio that leads to enquiries', text: 'Show finished rooms by style and budget, and let visitors ask about the one they are looking at.', parts: ['Projects sorted by room', 'Large, quick-loading photos', 'Enquiries that say which project'], service: 'web-design', ui: 'rooms' },
+  { id: 'service', name: 'A repair and service team', title: 'Every visit, from request to invoice', text: 'Customers raise a request, the office assigns a technician, and everyone sees the same status until the job is closed.', parts: ['Requests with photos', 'Jobs assigned by area', 'A record of every visit'], service: 'app-development', ui: 'jobs' },
 ];
 
 export const learning = [

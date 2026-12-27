@@ -16,12 +16,13 @@
   const form = document.querySelector('#enquiry');
   if (form) {
     const topic = new URLSearchParams(location.search).get('topic');
-    if (topic && [...form.topic.options].some((o) => o.value === topic)) form.topic.value = topic;
+    const match = [...form.elements.topic].find((r) => r.value === topic);
+    if (match) match.checked = true;
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const label = form.topic.selectedOptions[0].textContent;
+      const label = form.querySelector('[name=topic]:checked').dataset.label;
       const launch = form.launch.value.trim();
-      const body = [form.message.value.trim(), '', `Name: ${form.fullname.value.trim()}`,
+      const body = [form.message.value.trim(), '', `Name: ${form.fullname.value.trim()}`, `Stage: ${form.elements.stage.value}`,
         ...(launch ? [`Hoped-for date: ${launch}`] : [])].join('\n');
       const status = document.querySelector('#status');
       const copy = document.createElement('button');
