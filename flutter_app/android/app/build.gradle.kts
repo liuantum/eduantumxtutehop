@@ -1,8 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Release signing. key.properties and the keystore stay out of the repository.
+// TUTEHOP_KEY_PROPERTIES can point to the file; otherwise android/key.properties is used.
+val keyFile = System.getenv("TUTEHOP_KEY_PROPERTIES")?.let { File(it) } ?: rootProject.file("key.properties")
+val keys = Properties().apply { if (keyFile.exists()) keyFile.inputStream().use { load(it) } }
 
 android {
     namespace = "com.eduantum.tutehop.tutehop_flutter"
@@ -40,11 +47,21 @@ android {
         resValues = true
     }
 
+    signingConfigs {
+        if (keyFile.exists()) {
+            create("release") {
+                storeFile = File(keyFile.parentFile, keys.getProperty("storeFile"))
+                storePassword = keys.getProperty("storePassword")
+                keyAlias = keys.getProperty("keyAlias")
+                keyPassword = keys.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the release key the build stays unsigned, so a debug-signed app can't be published by mistake.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 }

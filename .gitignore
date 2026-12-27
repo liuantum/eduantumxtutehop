@@ -15,5 +15,9 @@ flutter_app/android/.gradle/
 flutter_app/android/local.properties
 *.apk
 *.aab
-
-
+# Signed apps offered on the website
+!tutehop-web/downloads/*.apk
+# Android signing keys
+key.properties
+*.jks
+*.keystore

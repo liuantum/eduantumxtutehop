@@ -38,3 +38,43 @@ if (fee) {
     draw();
   }).catch(() => {});
 }
+
+// Parent and tutor guides share one place on the page. Without this script both are simply shown in full.
+const tabs = [...document.querySelectorAll('.switch [role=tab]')];
+if (tabs.length) {
+  document.querySelector('.switch').hidden = false;
+  const show = (tab, focus) => {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    }
+    if (focus) tab.focus();
+  };
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => show(t));
+    t.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') show(tabs[(i + 1) % tabs.length], true);
+    });
+  });
+  const pick = () => show(tabs.find((t) => '#' + t.getAttribute('aria-controls') === location.hash) || tabs[0]);
+  pick();
+  window.addEventListener('hashchange', () => {
+    if (tabs.some((t) => '#' + t.getAttribute('aria-controls') === location.hash)) {
+      pick();
+      document.querySelector(location.hash).scrollIntoView();
+    }
+  });
+}
+
+// Version and size of the Android apps, written by build-android.sh when they are built.
+const metas = document.querySelectorAll('[data-app]');
+if (metas.length) {
+  fetch('/downloads/apps.json').then((r) => (r.ok ? r.json() : null)).then((apps) => {
+    for (const el of metas) {
+      const a = apps && apps[el.dataset.app];
+      if (a) el.textContent = `Version ${a.version}, ${Math.round(a.bytes / 1048576)} MB, ${el.textContent}`;
+    }
+  }).catch(() => {});
+}
