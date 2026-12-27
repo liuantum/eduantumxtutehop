@@ -10,7 +10,7 @@
 export const SITE = {
   brand: 'Eduantum',
   tagline: 'Learning apps kids love, parents trust.',
-  domain: 'eduantum.in',
+  domain: 'eduantum.online',
   supportEmail: 'support@eduantum.online',
   defaultApiBase: window.location.origin,
 };
@@ -40,7 +40,7 @@ export const PRODUCTS = [
     cutout: './assets/tutor-cutout.jpg',
     accent: '#2B4EFF',
     accentSoft: '#EEF2FF',
-    website: 'https://tutehop.in',
+    website: 'https://tutehop.eduantum.online',
     // Empty string uses same-origin `/api` (works on Render single-origin and behind a Pages/Vercel proxy).
     // Override with `window.EDUANTUM_API_BASE` only when using explicit cross-origin CORS + ALLOWED_ORIGINS.
     apiBase: '',
@@ -54,9 +54,9 @@ export const PRODUCTS = [
       { label: 'Tutor App', sub: 'Teach & earn · Web', href: '/tutor/', icon: './assets/tutor-192.png' },
     ],
     portals: [
-      { role: 'admin', label: 'Admin Console', desc: 'Users, settings, wallet adjustments & payouts', subdomain: 'admin.tutehop.in', href: './portal.html?product=tutehop&portal=admin' },
-      { role: 'staff', label: 'Staff & Helpline', desc: 'KYC reviews, support tickets & safety SOS', subdomain: 'staff.tutehop.in', href: './portal.html?product=tutehop&portal=staff' },
-      { role: 'accounts', label: 'Accounts & Finance', desc: 'UPI verification, receipts, invoices & exports', subdomain: 'accounts.tutehop.in', href: './portal.html?product=tutehop&portal=accounts' },
+      { role: 'admin', label: 'Admin Console', desc: 'Users, settings, wallet adjustments & payouts', subdomain: 'tutehop.eduantum.online/admin/', href: './portal.html?product=tutehop&portal=admin' },
+      { role: 'staff', label: 'Staff & Helpline', desc: 'KYC reviews, support tickets & safety SOS', subdomain: 'tutehop.eduantum.online/staff/', href: './portal.html?product=tutehop&portal=staff' },
+      { role: 'accounts', label: 'Accounts & Finance', desc: 'UPI verification, receipts, invoices & exports', subdomain: 'tutehop.eduantum.online/accounts/', href: './portal.html?product=tutehop&portal=accounts' },
     ],
     features: [
       'KYC & Police Verified Tutors',
