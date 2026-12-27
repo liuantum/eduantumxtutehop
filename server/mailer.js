@@ -88,6 +88,13 @@ async function initialize() {
   }
   const db = require('./db');
   await db.tx(async () => {
+    // Only move the original bootstrap admin for the Eduantum deployment.
+    if (process.env.ADMIN_EMAIL === 'admin@eduantum.online') {
+      const moved = await q.run("UPDATE users SET email = ?, email_verified = 0, token_version = token_version + 1 WHERE role = 'admin' AND email = ?", process.env.ADMIN_EMAIL, 'admin@eduantum.in');
+      if (moved.changes) {
+        await q.run("UPDATE otps SET used = 1 WHERE email IN (?, ?) AND used = 0", process.env.ADMIN_EMAIL, 'admin@eduantum.in');
+      }
+    }
     await db.setSetting('email_enabled', '1');
     await q.run("UPDATE job_runs SET last_key = 'sent' WHERE name = ?", key);
   });
