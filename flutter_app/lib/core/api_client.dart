@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'config.dart';
@@ -160,13 +161,14 @@ class ApiClient {
   Future<Map<String, dynamic>> upload(
     String path, {
     required String field,
-    required String filePath,
+    required Uint8List bytes,
+    required String filename,
     Map<String, String>? fields,
   }) async {
     final req = http.MultipartRequest('POST', _uri(path));
     req.headers.addAll(_headers());
     if (fields != null) req.fields.addAll(fields);
-    req.files.add(await http.MultipartFile.fromPath(field, filePath));
+    req.files.add(http.MultipartFile.fromBytes(field, bytes, filename: filename));
     final streamed = await _http.send(req);
     final res = await http.Response.fromStream(streamed);
     return _handle(res);

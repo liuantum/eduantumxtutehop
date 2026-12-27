@@ -14,6 +14,8 @@ services:
     buildCommand: npm ci && npm install --prefix server/cache --omit=dev --ignore-scripts && mkdir -p flutter_app/build/web && tar -xzf tutehop-web.tar.gz -C flutter_app/build/web
     startCommand: npm start
     healthCheckPath: /healthz
+    # Deploy a commit on main only after its GitHub Actions tests have passed.
+    autoDeployTrigger: checksPass
     envVars:
       - key: NODE_ENV
         value: production
@@ -41,9 +43,9 @@ services:
         value: "5"
       - key: DISABLE_SETTINGS_LISTEN
         value: "1"
-      # Prevents 30-min polling from waking Neon Free compute unnecessarily (100 CU-hours/mo budget).
+      # Daily and weekly jobs. They only use the database once a day, so they fit Neon's free compute hours.
       - key: DISABLE_JOBS
-        value: "1"
+        value: "0"
       - key: UPLOAD_STORAGE
         value: pg
       - key: PG_UPLOAD_MAX_TOTAL_BYTES

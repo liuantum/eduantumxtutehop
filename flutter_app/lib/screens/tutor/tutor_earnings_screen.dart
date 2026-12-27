@@ -51,7 +51,7 @@ class _TutorEarningsScreenState extends State<TutorEarningsScreen> {
 
   Future<void> _saveUpi() async {
     try {
-      await widget.auth.api.put('/tutor/payout-upi', {'payout_upi': _upiCtrl.text.trim()});
+      await widget.auth.api.put('/tutor/payout-upi', {'upi_id': _upiCtrl.text.trim()});
       if (mounted) showSnack(context, 'Payout UPI saved');
       _load();
     } catch (e) {

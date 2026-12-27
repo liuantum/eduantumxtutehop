@@ -110,7 +110,7 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
                           child: Card(
                             child: ListTile(
                               title: Text('${b['parent_name'] ?? 'Parent'} · ${widget.auth.categoryName(b['category']?.toString() ?? '')}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                              subtitle: Text('${b['mode'] ?? ''} · ${formatRs(b['total_amount'] ?? 0)}'),
+                              subtitle: Text('${modeLabel(b['mode'])} · ${formatRs(b['amount'] ?? 0)}'),
                               trailing: StatusBadge(b['status']?.toString() ?? ''),
                               onTap: () => Navigator.push(
                                 context,
@@ -129,8 +129,8 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
                           padding: const EdgeInsets.only(bottom: 8),
                           child: Card(
                             child: ListTile(
-                              title: Text('${formatDate(s['session_date'])} · ${s['start_time'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                              subtitle: Text('${s['student_name'] ?? s['child_name'] ?? 'Student'} · ${s['mode'] ?? ''}'),
+                              title: Text('${formatDate(s['date'])} · ${s['time'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                              subtitle: Text('${s['student'] ?? 'Student'} · ${s['mode'] ?? ''}'),
                               trailing: StatusBadge(s['status']?.toString() ?? 'scheduled'),
                               onTap: s['booking_id'] != null
                                   ? () => Navigator.push(

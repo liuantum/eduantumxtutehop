@@ -39,6 +39,34 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
+  Future<void> _verifyEmail() async {
+    try {
+      final sent = await widget.auth.api.post('/auth/verify-email/send');
+      if (!mounted) return;
+      final ctrl = TextEditingController(text: sent['dev_code']?.toString());
+      final code = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Verify your email'),
+          content: TextField(controller: ctrl, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: '6-digit code from the email')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(96, 42)), onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Verify')),
+          ],
+        ),
+      );
+      if (code == null || code.isEmpty) return;
+      await widget.auth.api.post('/auth/verify-email', {'code': code});
+      await widget.auth.refreshMe();
+      if (mounted) {
+        setState(() {});
+        showSnack(context, 'Email verified');
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, e.toString(), isError: true);
+    }
+  }
+
   Future<void> _changePassword() async {
     final curCtrl = TextEditingController();
     final newCtrl = TextEditingController();
@@ -67,8 +95,8 @@ class _AccountScreenState extends State<AccountScreen> {
     if (ok != true) return;
     try {
       await widget.auth.api.post('/auth/change-password', {
-        'current_password': curCtrl.text,
-        'new_password': newCtrl.text,
+        'current': curCtrl.text,
+        'password': newCtrl.text,
       });
       if (mounted) showSnack(context, 'Password updated');
     } catch (e) {
@@ -103,7 +131,9 @@ class _AccountScreenState extends State<AccountScreen> {
                     children: [
                       StatusBadge(u['role']?.toString() ?? ''),
                       const SizedBox(width: 8),
-                      StatusBadge(u['email_verified'] == true ? 'approved' : 'pending'),
+                      u['email_verified'] == true
+                          ? const Text('Email verified', style: TextStyle(color: AppColors.ok, fontWeight: FontWeight.w700))
+                          : TextButton(onPressed: _verifyEmail, child: const Text('Verify email')),
                     ],
                   ),
                 ],
@@ -115,7 +145,7 @@ class _AccountScreenState extends State<AccountScreen> {
             Card(
               child: ListTile(
                 title: const Text('Referral code', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text('$refCode · ${_referrals?['count'] ?? 0} referrals'),
+                subtitle: Text('$refCode · ${(_referrals?['people'] as List?)?.length ?? 0} referrals'),
                 trailing: IconButton(
                   icon: const Icon(Icons.copy),
                   onPressed: () {

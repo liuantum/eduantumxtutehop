@@ -12,7 +12,7 @@ const r = createRouter();
 r.get('/config', (_req, res) => {
   res.json({
     otp_login: flag('otp_login_enabled', '1'), require_email_verification: flag('require_email_verification'),
-    online_payments: flag('payment_gateway_enabled') && !!getSetting('razorpay_key_id', ''), demo_payments: flag('demo_payments_enabled'),
+    online_payments: flag('payment_gateway_enabled') && !!getSetting('razorpay_key_id', '') && !!getSecret('razorpay_key_secret'), demo_payments: flag('demo_payments_enabled'),
     chat: flag('chat_enabled', '1'), masked_calls: flag('masked_calls_enabled'), phone_masked: flag('mask_phone_numbers', '1'),
     video: flag('video_enabled', '1'), trial: flag('trial_enabled', '1'), packages: flag('packages_enabled', '1'),
     gst: flag('gst_enabled'), commission_percent: Number(getSetting('commission_percent', '15')),

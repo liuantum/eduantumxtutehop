@@ -161,3 +161,15 @@ img { max-width: 100%; display: block; }
   .ws-shell { grid-template-columns: 1fr; }
   .ws-nav { flex-direction: row; flex-wrap: wrap; }
 }
+
+/* Team console: forms (settings, team, tickets, background checks) */
+.ws-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 14px; max-width: 640px; justify-items: start; }
+.ws-form code { overflow-wrap: anywhere; }
+.ws-form label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: 100%; font-size: 14px; font-weight: 600; }
+.ws-form input:not([type=checkbox]):not([type=file]), .ws-form select, .ws-form textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; font: inherit; font-weight: 400; }
+.ws-form fieldset { display: flex; flex-wrap: wrap; gap: 6px 16px; border: 0; margin: 0; padding: 0; }
+.ws-form legend { padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+.ws-form .ws-check { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.ws-form fieldset .ws-check { width: auto; }
+.ws-message { background: var(--bg); border-radius: 12px; padding: 10px 14px; overflow-wrap: anywhere; }
+details.ws-card summary { cursor: pointer; }

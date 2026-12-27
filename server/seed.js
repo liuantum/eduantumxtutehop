@@ -85,7 +85,7 @@ async function seedDemo() {
     const id = await add('tutor', name, email, phone);
     await q.run(`INSERT INTO tutor_profiles(user_id,bio,categories,experience_years,qualification,rate_per_session,mode,gender,lat,lng,address,available,kyc_status,police_verification,rating_sum,rating_count)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,1,'approved',1,?,?)`, id, `Friendly and patient ${qual} with ${exp} years of teaching children.`,
-      JSON.stringify(cats), exp, qual, rate, mode, gender, lat, lng, 'Koramangala, Bengaluru', 9 + index, 2);
+      JSON.stringify(cats), exp, qual, rate, mode, gender, lat, lng, 'Koramangala, Bengaluru', 9 + (index % 2), 2);
     await q.run("UPDATE tutor_profiles SET demo_portrait = ?, background_check = ?, offers_trial = 1, trial_fee = ? WHERE user_id = ?", index < 5 ? index : null, index % 2 ? 'in_progress' : 'clear', index % 3 === 1 ? 9900 : 0, id);
   }
   const pending = await add('tutor', 'Nikhil Joshi', 'newtutor@demo.in', '9876500016');
