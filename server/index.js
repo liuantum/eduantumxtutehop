@@ -46,7 +46,7 @@ app.get('/healthz', async (_req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
     const row = await q.get('SELECT 1 AS ok');
-    if (!row?.ok) return res.sendStatus(503);
+    if (!require('./cache').ready() || !row?.ok) return res.sendStatus(503);
     res.json({ status: 'ok' });
   } catch {
     res.sendStatus(503);
@@ -73,7 +73,7 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
-app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false }));
+app.use('/api', rateLimit({ ...require('./cache').store('api'), windowMs: 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false }));
 app.use('/api', (req, res, next) => (req.path === '/payments/razorpay/webhook' ? next() : lib.csrfGuard(req, res, next)));
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
@@ -229,11 +229,14 @@ if (require.main === module) {
     console.error('[tutehop] Upload storage configuration error:', err.message);
     process.exit(1);
   }
-  ready.then(() => {
+  ready.then(async () => {
+    await require('./cache').check();
+    if (process.env.REDIS_URL) console.log('[tutehop] Redis PONG, shared limits ready');
+    await require('./mailer').initialize();
     server.listen(PORT, () => console.log(`[tutehop] Running at http://localhost:${PORT}`));
     require('./jobs').start();
   }).catch((err) => {
-    console.error('[tutehop] Failed to initialize database:', err);
+    console.error('[tutehop] Failed to initialize service:', err);
     process.exit(1);
   });
 }
