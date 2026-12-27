@@ -24,7 +24,9 @@ function transport() {
   }
   return cached;
 }
-const isConfigured = () => !!(getSetting('smtp_user', '') && getSecret('smtp_pass'));
+const hostinger = require('./hostinger');
+const useApi = () => !!process.env.HOSTINGER_MAIL_API_TOKEN;
+const isConfigured = () => useApi() || !!(getSetting('smtp_user', '') && getSecret('smtp_pass'));
 const emailEnabled = () => flag('email_enabled') && isConfigured();
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,7 +47,7 @@ function layout(title, bodyHtml) {
 async function sendMail(to, subject, title, bodyHtml, { force = false } = {}) {
   assertNotInTx('SMTP sendMail');
   if (!force && !emailEnabled()) { await q.run('INSERT INTO email_log(to_email,subject,status) VALUES (?,?,?)', to, subject, 'skipped'); return { skipped: true }; }
-  const t = transport();
+  const t = useApi() ? { sendMail: hostinger.send } : transport();
   if (!t) { await q.run('INSERT INTO email_log(to_email,subject,status,error) VALUES (?,?,?,?)', to, subject, 'failed', 'SMTP not configured'); return { skipped: true }; }
   const fromName = getSetting('smtp_from_name', 'Tutehop');
   try {
@@ -68,4 +70,28 @@ async function notifyEmail(userId, text) {
   setImmediate(() => sendMail(u.email, 'Tutehop: ' + text.slice(0, 70), `Hi ${u.name.split(' ')[0]},`, `<p style="font-size:15px">${esc(text)}</p>`).catch(() => {}));
 }
 
-module.exports = { sendMail, notifyEmail, emailEnabled, isConfigured, esc };
+// Claim a single verification send across rolling deploys. Respect later admin opt-outs.
+async function initialize() {
+  if (!useApi()) return;
+  const key = 'hostinger-support-setup';
+  const claim = await q.run("INSERT INTO job_runs(name,last_key,ran_at) VALUES (?, 'pending', unixepoch()) ON CONFLICT DO NOTHING", key);
+  if (!claim.changes) {
+    const job = await q.get('SELECT last_key FROM job_runs WHERE name = ?', key);
+    if (job?.last_key !== 'sent') throw Error('Hostinger verification incomplete');
+    return;
+  }
+  const result = await sendMail(hostinger.address, 'Tutehop delivery check', 'Tutehop email is connected',
+    '<p>This is a delivery check from the Tutehop production server.</p>', { force: true });
+  if (!result.sent) {
+    await q.run("DELETE FROM job_runs WHERE name = ? AND last_key = 'pending'", key);
+    throw Error('Hostinger verification failed');
+  }
+  const db = require('./db');
+  await db.tx(async () => {
+    await db.setSetting('email_enabled', '1');
+    await q.run("UPDATE job_runs SET last_key = 'sent' WHERE name = ?", key);
+  });
+  console.log('[tutehop] Hostinger accepted the support mailbox check');
+}
+
+module.exports = { initialize, sendMail, notifyEmail, emailEnabled, isConfigured, esc };

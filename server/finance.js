@@ -32,7 +32,7 @@ function platformInfo() {
   return {
     name: getSetting('platform_legal_name', 'Eduantum'), gstin: getSetting('platform_gstin', ''),
     address: getSetting('platform_address', ''), state: getSetting('platform_state', 'Karnataka'),
-    sac: getSetting('platform_sac', '998599'), email: getSetting('smtp_user', ''),
+    sac: getSetting('platform_sac', '998599'), email: process.env.HOSTINGER_MAIL_API_TOKEN ? 'support@eduantum.online' : getSetting('smtp_user', ''),
   };
 }
 
