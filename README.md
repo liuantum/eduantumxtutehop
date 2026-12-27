@@ -2,7 +2,7 @@
 
 Tutehop is a booking app for tuition, a bit like Ola or Rapido but for tutors. Parents book verified tutors within 3 km for home classes, or any tutor for online classes. It covers school subjects, drawing, singing, dance, music, chess, yoga, coding and more.
 
-Eduantum is the parent company. Tutehop has five installable web apps on a shared backend. Open the relevant URL and use the browser’s install or Add to Home Screen option. Each app has its own session, so logging out of one leaves the other apps signed in.
+Eduantum is the parent company. The public Tutehop website is served at `/`, and Tutehop has five installable web apps on a shared backend. Open the relevant URL and use the browser’s install or Add to Home Screen option. Each app has its own session, so logging out of one leaves the other apps signed in.
 
 | App | URL | Main tasks |
 |---|---|---|
@@ -152,10 +152,10 @@ Staff sign in at `/staff/`. Admins can grant access to tickets, KYC, SOS, bookin
 1. **Hosting**: any Node host works (Render, Railway, a DigitalOcean or AWS VM). Copy `.env.example` to `.env` and set a long `JWT_SECRET`, your admin email and password, `NODE_ENV=production` and `TRUST_PROXY=1`. Put it behind **HTTPS**, which is required for GPS on phones.
 2. **Payment gateway**: Razorpay is already built in and switched off. Turn it on in Config → Payments when your account is approved. Switch off "Demo top-up" before launch (it is blocked automatically in production).
 3. **Email**: set up the Hostinger mailbox in Config, then turn on "Require verified email".
-4. **Database**: SQLite is fine for launch and the first few thousand users. Back up the `data/` folder every day. For larger scale, move to PostgreSQL (with PostGIS for location search).
+4. **Database**: PostgreSQL with PostGIS (for example Neon). Set `DATABASE_URL`, and set up regular backups. To bring data over from an old SQLite install, use `scripts/sqlite-to-pg.js`.
 5. **KYC automation (optional)**: add DigiLocker or an Aadhaar/PAN verification API (Signzy, IDfy, Karza) so documents are checked automatically, and keep the human approval step.
 6. **Play Store and App Store**: the web app already installs from the browser. To publish real store apps, wrap it with **Capacitor** (`npx cap add android` / `ios`) and use the background-location plugin, so tutors' tracking keeps working when the phone screen is off.
-7. **Legal**: privacy policy, terms of use and a child safety policy, as required by the DPDP Act 2023 for children's data (verifiable parental consent).
+7. **Legal**: have a lawyer review `tutehop-web/privacy.html`, `terms.html` and `refunds.html` before launch, including the DPDP Act 2023 rules for children's data (verifiable parental consent).
 
 ## Project layout
 ```
@@ -169,8 +169,9 @@ server/
   schedule.js       attendance, holidays and automatic rescheduling
   whatsapp.js       WhatsApp alerts (off by default)
   jobs.js           daily and weekly background jobs
-public/
-  index.html, styles.css, sw.js, manifest
-  js/               core, layout, common, parent, tutor, admin screens
-test/smoke.js       end-to-end checks
+tutehop-web/        public website served at / (homepage, privacy, terms, refunds, 404)
+eduantum-web/       team console for admin, staff and accounts (portal.html)
+flutter_app/        parent and tutor apps; build-tutehop-web.sh packs the web build into tutehop-web.tar.gz
+brand/              full-size Tutehop logo
+test/               automated checks (npm test, needs TEST_DATABASE_URL)
 ```

@@ -1,9 +1,8 @@
 'use strict';
 // Verifies the ACTUAL API-only Render backend and deployed-client contract:
-//   - Backend (`server/`): API-only (`GET /` JSON health) with isolated per-role cookie sessions for all 5 roles
+//   - Backend (`server/`): API and public website (`tutehop-web/`) with isolated per-role cookie sessions for all 5 roles
 //   - Web console (`eduantum-web/`): admin, staff, accounts via _redirects + portal.html + safe Functions proxy
 //   - Mobile apps (`flutter_app/`): parent, tutor via main_parent.dart / main_tutor.dart
-// Replaces legacy assertions that required nonexistent root `public/index.html` and `public/manifest.webmanifest`.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -45,7 +44,22 @@ const { createIsolatedSchema } = require('./pg-helper');
     assert.deepEqual(await health.json(), { status: 'ok' });
     const home = await fetch(origin + '/');
     assert.equal(home.status, 200);
-    assert.match(await home.text(), /Eduantum/i);
+    const homeHtml = await home.text();
+    assert.match(homeHtml, /<title>Tutehop: home and online tutors near you<\/title>/);
+    // Every page, image, font and script the website links to must be served.
+    for (const page of ['/', '/privacy', '/terms', '/refunds']) {
+      const res = await fetch(origin + page);
+      assert.equal(res.status, 200, page);
+      const html = await res.text();
+      for (const [, url] of html.matchAll(/(?:href|src)="(\/[^"#]*)/g)) {
+        // Redirects count as served: the Flutter bundle behind /parent/ and /tutor/ is unpacked only by the Render build.
+        const link = await fetch(origin + url, { redirect: 'manual' });
+        assert.ok(link.status < 400, page + ' links to ' + url);
+      }
+    }
+    const missing = await fetch(origin + '/no-such-page');
+    assert.equal(missing.status, 404);
+    assert.match(await missing.text(), /This page isn.t here/);
     for (const role of ['parent', 'tutor']) {
       const r = await fetch(origin + '/' + role + '/', { redirect: 'manual' });
       assert.equal(r.status, 302);
